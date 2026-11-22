@@ -3,6 +3,7 @@ import adcs.Rigidbody;
 import adcs.Spacecraft;
 
 #include <Eigen/Dense>
+#include <adcs_msgs/msg/rigidbody.hpp>
 #include <adcs_msgs/msg/spacecraft.hpp>
 #include <chrono>
 #include <rclcpp/node.hpp>
@@ -19,12 +20,15 @@ using rclcpp::TimerBase;
 class SimNode : public Node {
 
     Spacecraft mSpacecraft;
-    Rigidbody  mPlanet;
+    adcs_msgs::msg::Spacecraft mSpacecraftMsg;
+    Publisher<adcs_msgs::msg::Spacecraft>::SharedPtr mSpacecraftPub;
+    
+    Rigidbody mPlanet;
+    adcs_msgs::msg::Rigidbody mPlanetMsg;
+    Publisher<adcs_msgs::msg::Rigidbody>::SharedPtr mPlanetTFPub;
+    
     const float mDeltaTime = 0.001f;
     float mAbsoluteTime = 0.0f;
-
-    adcs_msgs::msg::Spacecraft mMsg;
-    Publisher<adcs_msgs::msg::Spacecraft>::SharedPtr mSpacecraftPub;
     TimerBase::SharedPtr mTimer;
 
     void step () {
@@ -33,8 +37,11 @@ class SimNode : public Node {
         mSpacecraft.step(mAbsoluteTime, mDeltaTime);
         mPlanet.step(mDeltaTime);
 
-        adcs::toMsg(mSpacecraft, mMsg);
-        mSpacecraftPub->publish(mMsg);
+        adcs::toMsg(mSpacecraft, mSpacecraftMsg);
+        mSpacecraftPub->publish(mSpacecraftMsg);
+
+        adcs::toMsg(mPlanet, mPlanetMsg);
+        mPlanetTFPub->publish(mPlanetMsg);
     }
 
 public:
@@ -42,6 +49,7 @@ public:
     SimNode()
     : Node("sim_node")
     , mSpacecraftPub(create_publisher<adcs_msgs::msg::Spacecraft>("adcs/spacecraft", 10))
+    , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("adcs/planet", 10))
     , mTimer(create_timer(std::chrono::duration<float>(mDeltaTime), [this]() { this->step(); }))
     {
         const float& pi = std::numbers::pi_v<float>;
