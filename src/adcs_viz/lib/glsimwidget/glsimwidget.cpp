@@ -1,7 +1,5 @@
 #include "glsimwidget.hpp"
 
-import adcs.Transform;
-
 #include <Eigen/Dense>
 #include <QOpenGLBuffer>
 #include <QOpenGLContext>
@@ -262,21 +260,40 @@ void GLSimWidget::initializeGL() {
 
 void GLSimWidget::paintGL() {
 
+    Pose spacecraftPose;
+    Pose planetPose;
+    Pose cameraPose;
+
+    {
+        std::scoped_lock lock (mScene.mutex);
+        spacecraftPose = mScene.spacecraft;
+        planetPose = mScene.planet;
+        cameraPose = mScene.camera;
+    }
+
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     // Recalculate mvp in case aspect ratio or model transform changed
     const auto aspectRatio = static_cast<float>(width()) / static_cast<float>(height());
     mProjectionMatrix(0, 0) = focalDistance / aspectRatio;
 
-    const Matrix4f craftModelMatrix = mScene.craft.affine().matrix();
-    const Matrix4f planetModelMatrix = mScene.planet.affine().matrix();
-    const Matrix4f viewMatrix = mScene.camera.affine().inverse().matrix();
+    Matrix4f craftModelMatrix = Matrix4f::Identity();
+    craftModelMatrix.block<3,3>(0,0) = spacecraftPose.rotation.toRotationMatrix();
+    craftModelMatrix.block<3,1>(0,3) = spacecraftPose.position;
+
+    Matrix4f planetModelMatrix = Matrix4f::Identity();
+    planetModelMatrix.block<3,3>(0,0) = planetPose.rotation.toRotationMatrix();
+    planetModelMatrix.block<3,1>(0,3) = planetPose.position;
+
+    Matrix4f viewMatrix = Matrix4f::Identity();
+    viewMatrix.block<3,3>(0,0) = cameraPose.rotation.inverse().toRotationMatrix();
+    viewMatrix.block<3,1>(0,3) = -cameraPose.position;
 
     Matrix4f starsModelMatrix = Matrix4f::Identity();
-    starsModelMatrix.block<3, 1>(0, 3) = mScene.camera.affine().translation();
+    starsModelMatrix.block<3,1>(0, 3) = cameraPose.position;
 
     Matrix4f atmoScaleMatrix = Matrix4f::Identity();
-    atmoScaleMatrix.topLeftCorner<3,3>() *= 1.05f; // dont scale w component! otherwise it re-normalizes
+    atmoScaleMatrix.block<3,3>(0,0) *= 1.05f; // dont scale w component! otherwise it re-normalizes
     const Matrix4f atmoModelMatrix = planetModelMatrix * atmoScaleMatrix;
 
     Eigen::Map<Eigen::Matrix4f>(mCraftMVPMatrix.data()) = mProjectionMatrix * viewMatrix * craftModelMatrix;
@@ -284,7 +301,7 @@ void GLSimWidget::paintGL() {
     Eigen::Map<Eigen::Matrix4f>(mStarsMVPMatrix.data()) = mProjectionMatrix * viewMatrix * starsModelMatrix;
     Eigen::Map<Eigen::Matrix4f>(mAtmoMVPMatrix.data()) = mProjectionMatrix * viewMatrix * atmoModelMatrix;
 
-    const Vector3f cameraPosAtmo = Affine3f(atmoModelMatrix).inverse() * mScene.camera.position();
+    const Vector3f cameraPosAtmo = Affine3f(atmoModelMatrix).inverse() * mScene.camera.position;
     const QVector3D cameraPosAtmoQ (cameraPosAtmo.x(), cameraPosAtmo.y(), cameraPosAtmo.z());
 
     // Draw Stars
@@ -358,7 +375,7 @@ void GLSimWidget::paintGL() {
     }
 }
 
-GLSimWidget::GLSimWidget(const Scene& aScene) 
+GLSimWidget::GLSimWidget(Scene& aScene) 
 : QOpenGLWidget()
 , mScene(aScene)
 {

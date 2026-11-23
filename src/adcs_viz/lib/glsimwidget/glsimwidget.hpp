@@ -1,5 +1,3 @@
-import adcs.Transform;
-
 #include <Eigen/Dense>
 #include <QImage>
 #include <QMatrix4x4>
@@ -11,20 +9,35 @@ import adcs.Transform;
 #include <QOpenGLWidget>
 #include <cmath>
 #include <filesystem>
+#include <mutex>
 #include <numbers>
 
 using Eigen::Matrix4f;
-using adcs::Transform;
+using Eigen::Quaternionf;
+using Eigen::Vector3f;
 
 
 namespace adcs {
 
-const float pi = std::numbers::pi_v<float>;
+struct Pose {
+    Vector3f position;
+    Quaternionf rotation;
+};
 
 struct Scene {
-    Transform& camera;
-    Transform& craft;
-    Transform& planet;
+    Pose spacecraft;
+    Pose planet;
+    Pose camera;
+    std::mutex mutex;
+};
+
+struct SimpleVertex {
+    float x, y, z;
+};
+
+struct Star {
+    float x, y, z;
+    float size, tint;
 };
 
 struct Vertex {
@@ -39,18 +52,12 @@ struct TexVertex {
     float u, v;
 };
 
-struct Star {
-    float x, y, z;
-    float size, tint;
-};
-
-struct SimpleVertex {
-    float x, y, z;
-};
-
 class GLSimWidget : public QOpenGLWidget , protected QOpenGLExtraFunctions {
 
     Q_OBJECT
+
+    // Util
+    const float& pi = std::numbers::pi_v<float>;
 
     // Spacecraft
     std::vector<Vertex> mCraftVertices;
@@ -95,14 +102,14 @@ class GLSimWidget : public QOpenGLWidget , protected QOpenGLExtraFunctions {
     QOpenGLShaderProgram  mStarsProgram;
 
     // Camera & Scene
-    const Scene& mScene;
+    Scene& mScene;
     Matrix4f mProjectionMatrix;
 
     const float cameraVertFovDeg = 70.0f;
     const float cameraNearPlane = 0.01f;
     const float cameraFarPlane = 100.0f;
     // use vertical FOV to compute distance from camera where screen height = 2 world units (+-1)
-    const float focalDistance = 1.0f / std::tan((cameraVertFovDeg * pi / 180.0f) / 2.0f);
+    const float focalDistance = 1.0f / std::tan((cameraVertFovDeg * std::numbers::pi_v<float> / 180.0f) / 2.0f);
 
 
     TexVertex createSphereVertex (const float phi, const float theta);
@@ -118,7 +125,7 @@ class GLSimWidget : public QOpenGLWidget , protected QOpenGLExtraFunctions {
 
 public:
 
-    GLSimWidget(const Scene& aScene);
+    GLSimWidget(Scene& aScene);
 };
 
 } // namespace adcs

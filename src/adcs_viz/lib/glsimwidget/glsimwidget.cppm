@@ -2,6 +2,12 @@ module;
 #include "glsimwidget.hpp"
 export module adcs.GLSimWidget;
 
+export namespace Eigen {
+    using Eigen::AngleAxisf;
+    using Eigen::Quaternionf;
+    using Eigen::Vector3f;
+}
+
 export namespace adcs {
     using adcs::Scene;
     using adcs::Vertex;

@@ -20,7 +20,6 @@ target_link_libraries(glsimwidget
         Eigen3::Eigen
         Qt6::OpenGLWidgets
         assimp
-        transform
 )
 
 target_compile_definitions(glsimwidget
