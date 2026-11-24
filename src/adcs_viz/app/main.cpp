@@ -2,6 +2,7 @@
 #include "adcs_msgs/msg/spacecraft.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include <QApplication>
+#include <QTimer>
 #include <mutex>
 #include <thread>
 
@@ -77,19 +78,31 @@ public:
 
 int main(int argc, char* argv[]) {
 
+    // Data
     Scene scene;
-    auto node = std::make_shared<VizNode>(scene);
-    GLSimWidget window (scene);
+
+    // ROS2
 
     rclcpp::init(argc, argv);
     MultiThreadedExecutor executor;
+
+    auto node = std::make_shared<VizNode>(scene);
     executor.add_node(node); 
     std::jthread spin_thread([&executor]() { executor.spin(); });
 
-    QApplication app (argc, argv);
-    window.show();
-    int status = app.exec();
+    // Qt
 
+    QApplication app (argc, argv);
+
+    GLSimWidget window (scene);
+    window.show();
+
+    QTimer display;
+    QObject::connect(&display, &QTimer::timeout, [&]() { window.update(); });
+    display.start(static_cast<int>(1.0f / 120.0f * 1000.0f));
+
+    // Event Loop
+    int status = app.exec();
     executor.cancel();
     rclcpp::shutdown();
     return status;
