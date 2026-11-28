@@ -109,7 +109,7 @@ class GLSimWidget : public QOpenGLWidget , protected QOpenGLExtraFunctions {
     const float cameraNearPlane = 0.01f;
     const float cameraFarPlane = 100.0f;
     // use vertical FOV to compute distance from camera where screen height = 2 world units (+-1)
-    const float focalDistance = 1.0f / std::tan((cameraVertFovDeg * std::numbers::pi_v<float> / 180.0f) / 2.0f);
+    const float focalDistance = 1.0f / std::tan((cameraVertFovDeg * pi / 180.0f) / 2.0f);
 
 
     TexVertex createSphereVertex (const float phi, const float theta);
