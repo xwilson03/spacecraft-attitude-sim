@@ -1,5 +1,6 @@
 build:
   symlink-install: true
+  continue-on-error: true
   event-handlers:
     - console_cohesion+
   cmake-args:

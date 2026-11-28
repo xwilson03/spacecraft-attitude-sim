@@ -1,13 +1,4 @@
-#include "simsnooper.hpp"
-
-import adcs.Actuator;
-import adcs.Magnetorquer;
-import adcs.PDController;
-import adcs.ReactionWheel;
-import adcs.Rigidbody;
-import adcs.Spacecraft;
-import adcs.Transform;
-
+module;
 #include <Eigen/Dense>
 #include <adcs_msgs/msg/actuator.hpp>
 #include <adcs_msgs/msg/magnetorquer.hpp>
@@ -18,6 +9,15 @@ import adcs.Transform;
 #include <adcs_msgs/msg/transform.hpp>
 #include <geometry_msgs/msg/quaternion.hpp>
 #include <geometry_msgs/msg/vector3.hpp>
+export module adcs.MsgHelpers;
+
+import adcs.Actuator;
+import adcs.Magnetorquer;
+import adcs.PDController;
+import adcs.ReactionWheel;
+import adcs.Rigidbody;
+import adcs.Spacecraft;
+import adcs.Transform;
 
 using Eigen::Quaternionf;
 using Eigen::Vector3f;
@@ -30,9 +30,9 @@ using adcs::Spacecraft;
 using adcs::Transform;
 
 
-namespace adcs {
+export namespace adcs {
 
-void SimSnooper::toMsg (
+void toMsg (
     const Vector3f& in,
     geometry_msgs::msg::Vector3& out
 ) {
@@ -41,7 +41,7 @@ void SimSnooper::toMsg (
     out.z = in.z();
 }
 
-void SimSnooper::toMsg (
+void toMsg (
     const Quaternionf& in,
     geometry_msgs::msg::Quaternion& out
 ) {
@@ -51,7 +51,7 @@ void SimSnooper::toMsg (
     out.z = in.z();
 }
 
-void SimSnooper::toMsg (
+void toMsg (
     const Actuator& in,
     adcs_msgs::msg::Actuator& out
 ) {
@@ -65,7 +65,7 @@ void SimSnooper::toMsg (
     out.time_to_next_poll     = in.timeToNextPoll();
 }
 
-void SimSnooper::toMsg (
+void toMsg (
     const Magnetorquer& in,
     adcs_msgs::msg::Magnetorquer& out
 ) {
@@ -80,7 +80,7 @@ void SimSnooper::toMsg (
     out.time_to_next_poll     = in.timeToNextPoll();
 }
 
-void SimSnooper::toMsg (
+void toMsg (
     const PDController<float>& in,
     adcs_msgs::msg::PDControllerFloat& out
 ) {
@@ -89,7 +89,26 @@ void SimSnooper::toMsg (
     out.last_error = in.lastError();
 }
 
-void SimSnooper::toMsg (
+void toMsg (
+    const Transform& in,
+    adcs_msgs::msg::Transform& out
+) {
+    toMsg(in.position(), out.position);
+    toMsg(in.rotation(), out.rotation);
+    toMsg(in.scale(),    out.scale);
+}
+
+void toMsg (
+    const Rigidbody& in,
+    adcs_msgs::msg::Rigidbody& out
+) {
+    toMsg(static_cast<const Transform&>(in), out.transform);
+    toMsg(in.angularVelocity(),              out.angular_velocity);
+    toMsg(in.torque(),                       out.torque);
+    toMsg(in.rotationalInertia(),            out.rotational_inertia);
+}
+
+void toMsg (
     const ReactionWheel& in,
     adcs_msgs::msg::ReactionWheel& out
 ) {
@@ -104,17 +123,7 @@ void SimSnooper::toMsg (
     toMsg(in.actuatorController(), out.actuator_controller);
 }
 
-void SimSnooper::toMsg (
-    const Rigidbody& in,
-    adcs_msgs::msg::Rigidbody& out
-) {
-    toMsg(static_cast<const Transform&>(in), out.transform);
-    toMsg(in.angularVelocity(),              out.angular_velocity);
-    toMsg(in.torque(),                       out.torque);
-    toMsg(in.rotationalInertia(),            out.rotational_inertia);
-}
-
-void SimSnooper::toMsg (
+void toMsg (
     const Spacecraft& in,
     adcs_msgs::msg::Spacecraft& out
 ) {
@@ -125,20 +134,6 @@ void SimSnooper::toMsg (
     toMsg(in.magtorqueX(), out.magtorque_x);
     toMsg(in.magtorqueY(), out.magtorque_y);
     toMsg(in.magtorqueZ(), out.magtorque_z);
-}
-
-void SimSnooper::toMsg (
-    const Transform& in,
-    adcs_msgs::msg::Transform& out
-) {
-    toMsg(in.position(), out.position);
-    toMsg(in.rotation(), out.rotation);
-    toMsg(in.scale(),    out.scale);
-}
-
-void SimSnooper::publish() {
-    toMsg(mCraft, mMsg);
-    mCraftPub->publish(mMsg);
 }
 
 } // namespace adcs

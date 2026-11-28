@@ -1,71 +1,72 @@
-#define EIGEN_DEFAULT_IO_FORMAT Eigen::IOFormat(4, Eigen::DontAlignCols, ", ", ", ", "", "", "[", "]")
+import adcs.MsgHelpers;
+import adcs.Rigidbody;
+import adcs.Spacecraft;
 
 #include <Eigen/Dense>
-#include <QApplication>
-#include <QTimer>
-#include "simsnooper.hpp"
-
-import adcs.GLSimWidget;
-import adcs.Spacecraft;
-import adcs.Transform;
+#include <adcs_msgs/msg/rigidbody.hpp>
+#include <adcs_msgs/msg/spacecraft.hpp>
+#include <chrono>
+#include <rclcpp/node.hpp>
+#include <rclcpp/rclcpp.hpp>
 
 using Eigen::Vector3f;
-using adcs::GLSimWidget;
-using adcs::Scene;
-using adcs::SimSnooper;
+using adcs::Rigidbody;
 using adcs::Spacecraft;
-using adcs::Transform;
+using rclcpp::Node;
+using rclcpp::Publisher;
+using rclcpp::TimerBase;
+
+
+class SimNode : public Node {
+
+    Spacecraft mSpacecraft;
+    adcs_msgs::msg::Spacecraft mSpacecraftMsg;
+    Publisher<adcs_msgs::msg::Spacecraft>::SharedPtr mSpacecraftPub;
+    
+    Rigidbody mPlanet;
+    adcs_msgs::msg::Rigidbody mPlanetMsg;
+    Publisher<adcs_msgs::msg::Rigidbody>::SharedPtr mPlanetTFPub;
+    
+    const float mDeltaTime = 0.001f;
+    float mAbsoluteTime = 0.0f;
+    TimerBase::SharedPtr mTimer;
+
+    void step () {
+        mAbsoluteTime += mDeltaTime;
+
+        mSpacecraft.step(mAbsoluteTime, mDeltaTime);
+        mPlanet.step(mDeltaTime);
+
+        adcs::toMsg(mSpacecraft, mSpacecraftMsg);
+        mSpacecraftPub->publish(mSpacecraftMsg);
+
+        adcs::toMsg(mPlanet, mPlanetMsg);
+        mPlanetTFPub->publish(mPlanetMsg);
+    }
+
+public:
+
+    SimNode()
+    : Node("sim_node")
+    , mSpacecraftPub(create_publisher<adcs_msgs::msg::Spacecraft>("adcs/spacecraft", 10))
+    , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("adcs/planet", 10))
+    , mTimer(create_timer(std::chrono::duration<float>(mDeltaTime), [this]() { this->step(); }))
+    {
+        const float& pi = std::numbers::pi_v<float>;
+
+        mSpacecraft.setRotationalInertia( Vector3f(4454.7f, 4061.2f, 5967.6f) ); // kgm^2. Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
+        mSpacecraft.setAngularVelocity( Vector3f(pi / 10.0f, 0.01f, 0.01f) );    // rad/s. Galileo spun at 3rpm around its major axis; we'll spin around the intermediate.
+
+        mPlanet.setRotation( Vector3f(-45.0f, 0.0f, 15.0f) * pi / 180.0f );
+        mPlanet.setPosition( Vector3f(5.5f, 4.0f, 4.5f) );
+        mPlanet.setAngularVelocity( Vector3f(0.f, -0.01f, 0.0f) );
+    }
+};
 
 
 int main(int argc, char* argv[]) {
-
-    // State
-    const float& pi = std::numbers::pi_v<float>;
-
-    Transform camera;
-    camera.setPosition( Vector3f(5.0f, 5.0f, 5.0f) );
-    camera.setRotation( Vector3f(-36.0f, 45.0f, 0.0f) * pi / 180.0f );
-
-    Spacecraft craft;
-    craft.setScale(Vector3f(1,1,1) / 64);
-    craft.setRotationalInertia( Vector3f(4454.7f, 4061.2f, 5967.6f) ); // kgm^2. Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
-    craft.setAngularVelocity( Vector3f(pi / 10.0f, 0.01f, 0.01f) );    // rad/s. Galileo spun at 3rpm around its major axis; we'll spin around the intermediate.
-
-    Rigidbody planet;
-    planet.setRotation( Vector3f(-45.0f, 0.0f, 15.0f) * pi / 180.0f );
-    planet.setPosition( Vector3f(5.5f, 4.0f, 4.5f) );
-    planet.setAngularVelocity( Vector3f(0.f, -0.01f, 0.0f) );
-
-    Scene scene {
-        .camera = camera,
-        .craft = craft,
-        .planet = planet
-    };
-
-    // App Setup
     rclcpp::init(argc, argv);
-    QApplication app (argc, argv);
-    GLSimWidget window (scene);
-    auto snooper = std::make_shared<SimSnooper>(craft);
-
-    float absoluteTime = 0.0f;
-
-    QTimer physics;
-    QObject::connect(&physics, &QTimer::timeout, [&]() {
-        const float deltaTime = 1e-3f;
-        absoluteTime += deltaTime;
-        craft.step(absoluteTime, deltaTime);
-        planet.step(deltaTime);
-        snooper->publish();
-    });
-    physics.start(1);
-
-    QTimer display;
-    QObject::connect(&display, &QTimer::timeout, [&]() { window.update(); });
-    display.start(static_cast<int>(1.0f / 120.0f * 1000.0f));
-
-    window.show();
-    int status = app.exec();
+    rclcpp::spin(std::make_shared<SimNode>());
     rclcpp::shutdown();
-    return status;
+    return EXIT_SUCCESS;
 }
