@@ -4,6 +4,7 @@
 #include <QApplication>
 #include <QTimer>
 #include <mutex>
+#include <rclcpp/utilities.hpp>
 #include <thread>
 
 import adcs.GLSimWidget;
@@ -99,6 +100,7 @@ int main(int argc, char* argv[]) {
     // Qt
 
     QApplication app (argc, argv);
+    rclcpp::on_shutdown([&]() { app.quit(); });
 
     GLSimWidget window (scene);
     window.show();
