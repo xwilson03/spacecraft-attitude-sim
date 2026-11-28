@@ -302,7 +302,7 @@ void GLSimWidget::paintGL() {
     Eigen::Map<Eigen::Matrix4f>(mStarsMVPMatrix.data()) = mProjectionMatrix * viewMatrix * starsModelMatrix;
     Eigen::Map<Eigen::Matrix4f>(mAtmoMVPMatrix.data()) = mProjectionMatrix * viewMatrix * atmoModelMatrix;
 
-    const Vector3f cameraPosAtmo = Affine3f(atmoModelMatrix).inverse() * mScene.camera.position;
+    const Vector3f cameraPosAtmo = Affine3f(atmoModelMatrix).inverse() * cameraPose.position;
     const QVector3D cameraPosAtmoQ (cameraPosAtmo.x(), cameraPosAtmo.y(), cameraPosAtmo.z());
 
     // Draw Stars
