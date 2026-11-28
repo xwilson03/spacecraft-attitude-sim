@@ -67,6 +67,12 @@ public:
 
         const std::scoped_lock lock (mScene.mutex);
 
+        mScene.planet.position = Vector3f::Zero();
+        mScene.planet.rotation = Quaternionf::Identity();
+
+        mScene.spacecraft.position = Vector3f::Zero();
+        mScene.spacecraft.rotation = Quaternionf::Identity();
+
         mScene.camera.position = Vector3f(5.0f, 5.0f, 5.0f);
         mScene.camera.rotation =
             AngleAxisf(cameraRot.y(), Vector3f::UnitY())
