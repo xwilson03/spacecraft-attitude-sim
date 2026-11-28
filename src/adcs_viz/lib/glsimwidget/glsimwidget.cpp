@@ -464,6 +464,24 @@ GLSimWidget::GLSimWidget(Scene& aScene)
         }
     }
 
+    // Fit craft mesh to 1x1x1 bounding box
+    Vector3f minPoint = Vector3f::Constant(std::numeric_limits<float>::max());
+    Vector3f maxPoint = Vector3f::Constant(std::numeric_limits<float>::lowest());
+
+    for (const auto& vert : mCraftVertices) {
+        minPoint = minPoint.cwiseMin(Vector3f(vert.x, vert.y, vert.z));
+        maxPoint = maxPoint.cwiseMax(Vector3f(vert.x, vert.y, vert.z));
+    }
+
+    const float longestSide = (maxPoint - minPoint).maxCoeff();
+    const float modelScale = (longestSide == 0.0f) ? 1.0f : (1.0f / longestSide);
+
+    for (auto& vert : mCraftVertices) {
+        vert.x *= modelScale;
+        vert.y *= modelScale;
+        vert.z *= modelScale;
+    }
+
     mPlanetVertices = createSphereVertices(128);
     mPlanetImage = QImage(planetImagePath.string().c_str());
 
