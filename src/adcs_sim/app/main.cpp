@@ -54,7 +54,6 @@ public:
     {
         const float& pi = std::numbers::pi_v<float>;
 
-        mSpacecraft.setScale(Vector3f(1,1,1) / 64);
         mSpacecraft.setRotationalInertia( Vector3f(4454.7f, 4061.2f, 5967.6f) ); // kgm^2. Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
         mSpacecraft.setAngularVelocity( Vector3f(pi / 10.0f, 0.01f, 0.01f) );    // rad/s. Galileo spun at 3rpm around its major axis; we'll spin around the intermediate.
 
