@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.29)
 project(adcs_viz)
 
-find_package(adcs_msgs)
-find_package(ament_cmake)
+find_package(adcs_msgs REQUIRED)
+find_package(ament_cmake REQUIRED)
 
 add_subdirectory(lib)
 add_subdirectory(app)
