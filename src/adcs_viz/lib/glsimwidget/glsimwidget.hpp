@@ -103,7 +103,7 @@ class GLSimWidget : public QOpenGLWidget , protected QOpenGLExtraFunctions {
 
     // Camera & Scene
     Scene& mScene;
-    Matrix4f mProjectionMatrix;
+    Matrix4f mProjectionMatrix = Matrix4f::Zero();
 
     const float cameraVertFovDeg = 70.0f;
     const float cameraNearPlane = 0.01f;

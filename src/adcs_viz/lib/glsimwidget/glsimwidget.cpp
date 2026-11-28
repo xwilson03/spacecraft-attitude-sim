@@ -286,8 +286,9 @@ void GLSimWidget::paintGL() {
     planetModelMatrix.block<3,1>(0,3) = planetPose.position;
 
     Matrix4f viewMatrix = Matrix4f::Identity();
-    viewMatrix.block<3,3>(0,0) = cameraPose.rotation.inverse().toRotationMatrix();
-    viewMatrix.block<3,1>(0,3) = -cameraPose.position;
+    const Eigen::Matrix3f cameraRotInv = cameraPose.rotation.inverse().toRotationMatrix();
+    viewMatrix.block<3,3>(0,0) = cameraRotInv;
+    viewMatrix.block<3,1>(0,3) = -cameraRotInv * cameraPose.position;
 
     Matrix4f starsModelMatrix = Matrix4f::Identity();
     starsModelMatrix.block<3,1>(0, 3) = cameraPose.position;
