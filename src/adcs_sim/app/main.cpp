@@ -1,15 +1,20 @@
 import adcs.MsgHelpers;
+import adcs.Magnetorquer;
+import adcs.ReactionWheel;
 import adcs.Rigidbody;
 import adcs.Spacecraft;
 
 #include <Eigen/Dense>
+#include <adcs_msgs/msg/magnetorquer.hpp>
+#include <adcs_msgs/msg/reaction_wheel.hpp>
 #include <adcs_msgs/msg/rigidbody.hpp>
 #include <adcs_msgs/msg/spacecraft.hpp>
-#include <chrono>
 #include <rclcpp/node.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 using Eigen::Vector3f;
+using adcs::Magnetorquer;
+using adcs::ReactionWheel;
 using adcs::Rigidbody;
 using adcs::Spacecraft;
 using rclcpp::Node;
@@ -27,14 +32,17 @@ class SimNode : public Node {
     adcs_msgs::msg::Rigidbody mPlanetMsg;
     Publisher<adcs_msgs::msg::Rigidbody>::SharedPtr mPlanetTFPub;
     
-    const float mDeltaTime = 0.001f;
     float mAbsoluteTime = 0.0f;
+    const float mDeltaTime = 0.001f;
     TimerBase::SharedPtr mTimer;
 
     void step () {
-        mAbsoluteTime += mDeltaTime;
 
-        mSpacecraft.step(mAbsoluteTime, mDeltaTime);
+        const float orbitalRate = 2.0f * M_PI / 5400.0f; // rad/s, estimated 90 minute orbit
+        const Vector3f earthField = 30e-6f * Vector3f(std::cos(orbitalRate * mAbsoluteTime), std::sin(orbitalRate * mAbsoluteTime), 0.0f);
+        const Vector3f earthFieldCraft = mSpacecraft.rotation().conjugate().matrix() * earthField;
+
+        mSpacecraft.step(mDeltaTime, earthFieldCraft);
         mPlanet.step(mDeltaTime);
 
         adcs::toMsg(mSpacecraft, mSpacecraftMsg);
@@ -60,6 +68,39 @@ public:
         mPlanet.setRotation( Vector3f(-45.0f, 0.0f, 15.0f) * pi / 180.0f );
         mPlanet.setPosition( Vector3f(5.5f, 4.0f, 4.5f) );
         mPlanet.setAngularVelocity( Vector3f(0.f, -0.01f, 0.0f) );
+
+        std::map<
+            unsigned,
+            std::reference_wrapper<ReactionWheel>
+        > rwheels {
+            { 0u, mSpacecraft.rWheelX() },
+            { 1u, mSpacecraft.rWheelY() },
+            { 2u, mSpacecraft.rWheelZ() }
+        };
+
+        for (auto& [axis, rwheel_ref] : rwheels) {
+            rwheel_ref.get().setRotationalInertia(axis, 0.05f);
+            rwheel_ref.get().actuator().setMaxVoltage(24.0f);
+            rwheel_ref.get().actuator().setMaxCurrent(5.0f);
+            rwheel_ref.get().actuator().setResistance(0.5f);
+            rwheel_ref.get().actuator().setMotorConstant(0.1f);
+        }
+
+        std::vector<
+            std::reference_wrapper<Magnetorquer>
+        > mtorqs {
+            mSpacecraft.magtorqueX(),
+            mSpacecraft.magtorqueY(),
+            mSpacecraft.magtorqueZ()
+        };
+
+        for (auto& mtorq_ref : mtorqs) {
+            mtorq_ref.get().setMaxVoltage(24.0f);
+            mtorq_ref.get().setResistance(100.0f);
+            mtorq_ref.get().setInductance(1.0f);
+            mtorq_ref.get().setDipolePerAmp(100.0f);
+        }
+
     }
 };
 
