@@ -10,6 +10,5 @@ target_link_libraries(reactionwheel
     PUBLIC
         Eigen3::Eigen
         actuator
-        pdcontroller
         rigidbody
 )
