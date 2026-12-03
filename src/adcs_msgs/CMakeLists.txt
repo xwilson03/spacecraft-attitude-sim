@@ -8,6 +8,7 @@ find_package(geometry_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/Actuator.msg"
+    "msg/AttitudeCmd.msg"
     "msg/Magnetorquer.msg"
     "msg/ReactionWheel.msg"
     "msg/Rigidbody.msg"
