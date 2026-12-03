@@ -5,6 +5,7 @@ import adcs.Rigidbody;
 import adcs.Spacecraft;
 
 #include <Eigen/Dense>
+#include <adcs_msgs/msg/attitude_cmd.hpp>
 #include <adcs_msgs/msg/magnetorquer.hpp>
 #include <adcs_msgs/msg/reaction_wheel.hpp>
 #include <adcs_msgs/msg/rigidbody.hpp>
@@ -19,10 +20,13 @@ using adcs::Rigidbody;
 using adcs::Spacecraft;
 using rclcpp::Node;
 using rclcpp::Publisher;
+using rclcpp::Subscription;
 using rclcpp::TimerBase;
 
 
 class SimNode : public Node {
+
+    Subscription<adcs_msgs::msg::AttitudeCmd>::SharedPtr mAttitudeCmdSub;
 
     Spacecraft mSpacecraft;
     adcs_msgs::msg::Spacecraft mSpacecraftMsg;
@@ -35,6 +39,15 @@ class SimNode : public Node {
     float mAbsoluteTime = 0.0f;
     const float mDeltaTime = 0.001f;
     TimerBase::SharedPtr mTimer;
+
+    void onAttitudeCmd (adcs_msgs::msg::AttitudeCmd::ConstSharedPtr msg) {
+        mSpacecraft.rWheelX().actuator().setVoltage(msg->rwheel_voltages[0]);
+        mSpacecraft.rWheelY().actuator().setVoltage(msg->rwheel_voltages[1]);
+        mSpacecraft.rWheelZ().actuator().setVoltage(msg->rwheel_voltages[2]);
+        mSpacecraft.magtorqueX().setDipole(msg->mtorq_dipoles[0]);
+        mSpacecraft.magtorqueY().setDipole(msg->mtorq_dipoles[1]);
+        mSpacecraft.magtorqueZ().setDipole(msg->mtorq_dipoles[2]);
+    }
 
     void step () {
 
@@ -56,6 +69,11 @@ public:
 
     SimNode()
     : Node("sim_node")
+    , mAttitudeCmdSub(create_subscription<adcs_msgs::msg::AttitudeCmd>(
+        "adcs/cmd/attitude", 10, [this](adcs_msgs::msg::AttitudeCmd::ConstSharedPtr msg) {
+            this->onAttitudeCmd(msg);
+        }
+    ))
     , mSpacecraftPub(create_publisher<adcs_msgs::msg::Spacecraft>("adcs/spacecraft", 10))
     , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("adcs/planet", 10))
     , mTimer(create_timer(std::chrono::duration<float>(mDeltaTime), [this]() { this->step(); }))

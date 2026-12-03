@@ -52,6 +52,10 @@ public:
     void setResistance    (const auto resistance)    { mResistance = resistance;       }
     void setMotorConstant (const auto motorConstant) { mMotorConstant = motorConstant; }
 
+    void setVoltage (const auto voltage) {
+        mVoltage = std::clamp(voltage, -mMaxVoltage, mMaxVoltage);
+    }
+
     float step (
         const float deltaTime,
         const float startSpeed,
