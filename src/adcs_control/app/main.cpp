@@ -4,14 +4,16 @@
 #include <mutex>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/subscription.hpp>
+#include <rclcpp/timer.hpp>
 
 import adcs.PDController;
 
-using adcs::PDController;
 using Eigen::Vector3f;
+using adcs::PDController;
 using rclcpp::Node;
 using rclcpp::Publisher;
 using rclcpp::Subscription;
+using rclcpp::TimerBase;
 
 
 class ControlNode : public Node {
@@ -27,6 +29,10 @@ class ControlNode : public Node {
     adcs_msgs::msg::AttitudeCmd mAttitudeCmdMsg;
     Publisher<adcs_msgs::msg::AttitudeCmd>::SharedPtr mAttitudeCmdPub;
 
+    const float mPublishInterval = 0.01f;
+    TimerBase::SharedPtr mPublishTimer;
+
+
     void publishControlSetpoints () {
 
         // Compute delta time
@@ -35,6 +41,7 @@ class ControlNode : public Node {
         const rclcpp::Duration deltaTime = now - last;
 
         std::scoped_lock lock (mSpacecraftMsgMutex);
+        if (mLastSpacecraftMsg == nullptr) return;
         const auto& spacecraftMsg = *mLastSpacecraftMsg;
 
         // Compute craft momentum
@@ -109,10 +116,21 @@ public:
         }
     ))
     , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("adcs/cmd/attitude", 10))
-    {}
+    , mPublishTimer(create_timer(std::chrono::duration<float>(mPublishInterval), [this]() { this->publishControlSetpoints(); }))
+    {
+        mRWheelXActuatorController.setKP(1.0f);
+        mRWheelYActuatorController.setKP(1.0f);
+        mRWheelZActuatorController.setKP(1.0f);
+        mRWheelXActuatorController.setKD(0.0f);
+        mRWheelYActuatorController.setKD(0.0f);
+        mRWheelZActuatorController.setKD(0.0f);
+    }
 };
 
 
-int main() {
-    return 0;
+int main(int argc, char* argv[]) {
+    rclcpp::init(argc, argv);
+    rclcpp::spin(std::make_shared<ControlNode>());
+    rclcpp::shutdown();
+    return EXIT_SUCCESS;
 }
