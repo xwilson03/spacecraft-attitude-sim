@@ -96,8 +96,8 @@ void toMsg (
 ) {
     out.rotational_inertia = in.rotationalInertia();
     out.axis               = in.axis();
-    toMsg(in.rigidbody(),  out.rigidbody);
-    toMsg(in.actuator(),   out.actuator);
+    toMsg(in.rigidbody(),    out.rigidbody);
+    toMsg(in.actuator(),     out.actuator);
 }
 
 void toMsg (
@@ -105,12 +105,13 @@ void toMsg (
     adcs_msgs::msg::Spacecraft& out
 ) {
     toMsg(static_cast<const Rigidbody&>(in), out.rigidbody);
-    toMsg(in.rWheelX(),    out.rwheel_x);
-    toMsg(in.rWheelY(),    out.rwheel_y);
-    toMsg(in.rWheelZ(),    out.rwheel_z);
-    toMsg(in.magtorqueX(), out.magtorque_x);
-    toMsg(in.magtorqueY(), out.magtorque_y);
-    toMsg(in.magtorqueZ(), out.magtorque_z);
+    toMsg(in.earthFieldCraft(),              out.earth_field_craft.magnetic_field);
+    toMsg(in.rWheelX(),                      out.rwheel_x);
+    toMsg(in.rWheelY(),                      out.rwheel_y);
+    toMsg(in.rWheelZ(),                      out.rwheel_z);
+    toMsg(in.magtorqueX(),                   out.magtorque_x);
+    toMsg(in.magtorqueY(),                   out.magtorque_y);
+    toMsg(in.magtorqueZ(),                   out.magtorque_z);
 }
 
 } // namespace adcs

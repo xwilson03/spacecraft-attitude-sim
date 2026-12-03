@@ -40,9 +40,9 @@ class SimNode : public Node {
 
         const float orbitalRate = 2.0f * M_PI / 5400.0f; // rad/s, estimated 90 minute orbit
         const Vector3f earthField = 30e-6f * Vector3f(std::cos(orbitalRate * mAbsoluteTime), std::sin(orbitalRate * mAbsoluteTime), 0.0f);
-        const Vector3f earthFieldCraft = mSpacecraft.rotation().conjugate().matrix() * earthField;
 
-        mSpacecraft.step(mDeltaTime, earthFieldCraft);
+        mSpacecraft.setEarthFieldCraft(mSpacecraft.rotation().conjugate().matrix() * earthField);
+        mSpacecraft.step(mDeltaTime);
         mPlanet.step(mDeltaTime);
 
         adcs::toMsg(mSpacecraft, mSpacecraftMsg);

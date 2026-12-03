@@ -18,6 +18,7 @@ export namespace adcs {
 
 class Spacecraft : public Rigidbody {
 
+    Vector3f mEarthFieldCraft;
     ReactionWheel mRWheelX;
     ReactionWheel mRWheelY;
     ReactionWheel mRWheelZ;
@@ -27,22 +28,25 @@ class Spacecraft : public Rigidbody {
 
 public:
 
-    const auto& rWheelX ()    const { return mRWheelX;    }
-    auto&       rWheelX ()          { return mRWheelX;    }
-    const auto& rWheelY ()    const { return mRWheelY;    }
-    auto&       rWheelY ()          { return mRWheelY;    }
-    const auto& rWheelZ ()    const { return mRWheelZ;    }
-    auto&       rWheelZ ()          { return mRWheelZ;    }
-    const auto& magtorqueX () const { return mMagtorqueX; }
-    auto&       magtorqueX ()       { return mMagtorqueX; }
-    const auto& magtorqueY () const { return mMagtorqueY; }
-    auto&       magtorqueY ()       { return mMagtorqueY; }
-    const auto& magtorqueZ () const { return mMagtorqueZ; }
-    auto&       magtorqueZ ()       { return mMagtorqueZ; }
+    const auto& earthFieldCraft () const { return mEarthFieldCraft; }
+    const auto& rWheelX ()         const { return mRWheelX;    }
+    auto&       rWheelX ()               { return mRWheelX;    }
+    const auto& rWheelY ()         const { return mRWheelY;    }
+    auto&       rWheelY ()               { return mRWheelY;    }
+    const auto& rWheelZ ()         const { return mRWheelZ;    }
+    auto&       rWheelZ ()               { return mRWheelZ;    }
+    const auto& magtorqueX ()      const { return mMagtorqueX; }
+    auto&       magtorqueX ()            { return mMagtorqueX; }
+    const auto& magtorqueY ()      const { return mMagtorqueY; }
+    auto&       magtorqueY ()            { return mMagtorqueY; }
+    const auto& magtorqueZ ()      const { return mMagtorqueZ; }
+    auto&       magtorqueZ ()            { return mMagtorqueZ; }
+
+    void setEarthFieldCraft (const Vector3f& earthFieldCraft) { mEarthFieldCraft = earthFieldCraft; }
 
     Spacecraft() {}
 
-    void step (const float deltaTime, const Vector3f& earthFieldCraft) {
+    void step (const float deltaTime) {
 
         if (deltaTime == 0.0f) return;
 
@@ -70,7 +74,7 @@ public:
             mMagtorqueX.step(deltaTime),
             mMagtorqueY.step(deltaTime),
             mMagtorqueZ.step(deltaTime)
-        ).cross(earthFieldCraft);
+        ).cross(mEarthFieldCraft);
 
         setAngularMomentum(angularMomentum() + -rwheelDeltaAngularMomentum + magtorqueImpulse);
         Rigidbody::step(deltaTime, rwheelPostStepAngularMomentum);

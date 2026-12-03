@@ -68,12 +68,17 @@ class ControlNode : public Node {
 
         // Set mtorq error to rwheel H
         const float desaturationTime = 1.0f; // realistically, the mtorqs are way too weak for this to actually limit their effort
-        Vector3f magtorqueTorqueGoal (
+        const Vector3f magtorqueTorqueGoal (
             -spacecraftMsg.rwheel_x.rigidbody.angular_velocity.x * spacecraftMsg.rwheel_x.rotational_inertia / desaturationTime,
             -spacecraftMsg.rwheel_y.rigidbody.angular_velocity.y * spacecraftMsg.rwheel_y.rotational_inertia / desaturationTime,
             -spacecraftMsg.rwheel_z.rigidbody.angular_velocity.z * spacecraftMsg.rwheel_z.rotational_inertia / desaturationTime
         );
-        // const Vector3f magtorqueDipoleGoal = earthFieldCraft.cross(magtorqueTorqueGoal) / earthFieldCraft.squaredNorm();
+        const Vector3f earthFieldCraft (
+            spacecraftMsg.earth_field_craft.magnetic_field.x,
+            spacecraftMsg.earth_field_craft.magnetic_field.y,
+            spacecraftMsg.earth_field_craft.magnetic_field.z
+        );
+        const Vector3f magtorqueDipoleGoal = earthFieldCraft.cross(magtorqueTorqueGoal) / earthFieldCraft.squaredNorm();
 
         // Update message and publish
         mAttitudeCmdMsg.header.stamp = now;
