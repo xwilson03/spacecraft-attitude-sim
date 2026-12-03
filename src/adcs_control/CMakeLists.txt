@@ -5,5 +5,6 @@ find_package(adcs_msgs REQUIRED)
 find_package(ament_cmake REQUIRED)
 
 add_subdirectory(lib)
+add_subdirectory(app)
 
 ament_package()
