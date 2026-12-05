@@ -1,0 +1,25 @@
+launch:
+
+  - node:
+      pkg: "adcs_sim"
+      exec: "adcs_sim"
+      name: "sim_node"
+      output: "screen"
+
+  - node:
+      pkg: "adcs_control"
+      exec: "adcs_control"
+      name: "control_node"
+      output: "screen"
+
+  - node:
+      pkg: "adcs_viz"
+      exec: "adcs_viz"
+      name: "viz_node"
+      output: "screen"
+
+  - include:
+      file: "$(find-pkg-share foxglove_bridge)/launch/foxglove_bridge_launch.xml"
+      arg:
+        - name: "port"
+          value: "8765"
