@@ -1,24 +1,53 @@
 launch:
 
-# Parameters
-
-  - set_parameter:
-      name: "control_rate_hz"
-      value: "10.0"
-  - set_parameter:
-      name: "rwheel_kp"
-      value: "1.0"
-  - set_parameter:
-      name: "rwheel_kd"
-      value: "0.0"
-
-# Nodes
-
   - node:
       pkg: "adcs_sim"
       exec: "adcs_sim"
       name: "sim_node"
       output: "screen"
+      remap:
+        - from: "spacecraft"
+          to: "/adcs/spacecraft"
+        - from: "planet"
+          to: "/adcs/planet"
+        - from: "attitude_cmd"
+          to: "/adcs/cmd/attitude"
+      param:
+        # Loop Rate
+        - name: "sim_rate_hz"
+          value: 1000.0
+
+        # Spacecraft
+        - name: "spacecraft_rot_inertia_kgm2"
+          value: [4454.7, 4061.2, 5967.6]  # Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
+        - name: "spacecraft_ang_vel_rad_s"
+          value: [0.31416, 0.01, 0.01]     # Galileo spun at 3rpm around its major axis; we spin around the intermediate for instability
+
+        # Planet
+        - name: "planet_ang_vel_rad_s"
+          value: [0.0, -0.01, 0.0]
+
+        # Reaction Wheels
+        - name: "rwheel_rot_inertia_kgm2"
+          value: 0.05
+        - name: "rwheel_max_voltage_v"
+          value: 24.0
+        - name: "rwheel_max_current_a"
+          value: 5.0
+        - name: "rwheel_resistance_ohm"
+          value: 0.5
+        - name: "rwheel_motor_constant"
+          value: 0.1
+
+        # Magnetorquers
+        - name: "mtorq_max_voltage_v"
+          value: 24.0
+        - name: "mtorq_resistance_ohm"
+          value: 100.0
+        - name: "mtorq_inductance_h"
+          value: 1.0
+        - name: "mtorq_dipole_per_amp_am2"
+          value: 100.0
 
   - node:
       pkg: "adcs_control"
@@ -30,6 +59,16 @@ launch:
           to: "/adcs/spacecraft"
         - from: "attitude_cmd"
           to: "/adcs/cmd/attitude"
+      param:
+        # Loop Rate
+        - name: "control_rate_hz"
+          value: 10.0
+
+        # Reaction Wheels
+        - name: "rwheel_kp"
+          value: 1.0
+        - name: "rwheel_kd"
+          value: 0.0
 
   - node:
       pkg: "adcs_viz"
