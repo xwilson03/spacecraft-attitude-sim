@@ -40,8 +40,8 @@ class PDController {
 
 public:
 
-    const auto  kP        () const { return mKP; }
-    const auto  kD        () const { return mKD; }
+    auto        kP        () const { return mKP; }
+    auto        kD        () const { return mKD; }
     const auto& lastError () const { return mLastError; }
 
     void setKP (const auto aKP) { mKP = aKP; }

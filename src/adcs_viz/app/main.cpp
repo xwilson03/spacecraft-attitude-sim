@@ -57,10 +57,10 @@ public:
     : Node("viz_node")
     , mScene(aScene)
     , mSpacecraftSub(create_subscription<adcs_msgs::msg::Spacecraft>(
-        "adcs/spacecraft", 10, [this] (const adcs_msgs::msg::Spacecraft& msg) { this->updateSpacecraft(msg); }
+        "spacecraft", 10, [this] (const adcs_msgs::msg::Spacecraft& msg) { this->updateSpacecraft(msg); }
     ))
     , mPlanetSub(create_subscription<adcs_msgs::msg::Rigidbody>(
-        "adcs/planet", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
+        "planet", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
     ))
     {
         const float& pi = std::numbers::pi_v<float>;

@@ -13,7 +13,6 @@ target_link_libraries(msg_helpers
         adcs_msgs::adcs_msgs__rosidl_typesupport_cpp
         actuator
         magnetorquer
-        pdcontroller
         reactionwheel
         rigidbody
         spacecraft

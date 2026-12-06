@@ -1,4 +1,5 @@
 adcs_msgs/Rigidbody rigidbody
+sensor_msgs/MagneticField earth_field_craft
 ReactionWheel rwheel_x
 ReactionWheel rwheel_y
 ReactionWheel rwheel_z

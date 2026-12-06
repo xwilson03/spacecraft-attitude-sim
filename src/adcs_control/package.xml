@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+
+<package format="3">
+  <name> adcs_control </name>
+  <version> 0.0.0 </version>
+  <description> Control software for ADCS Simulation </description>
+  <maintainer email="xander@xwilson.dev"> Xander Wilson </maintainer>
+  <license> LGPL </license>
+
+  <depend> adcs_msgs </depend>
+  <depend> eigen </depend>
+  <depend> rclcpp </depend>
+
+  <buildtool_depend> ament_cmake </buildtool_depend>
+  <export> <build_type> ament_cmake </build_type> </export>
+</package>
