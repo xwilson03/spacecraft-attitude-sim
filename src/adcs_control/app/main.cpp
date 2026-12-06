@@ -1,7 +1,10 @@
 #include "adcs_msgs/msg/attitude_cmd.hpp"
 #include "adcs_msgs/msg/spacecraft.hpp"
 #include <Eigen/Dense>
+#include <algorithm>
 #include <mutex>
+#include <utility>
+#include <vector>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/subscription.hpp>
 #include <rclcpp/timer.hpp>
@@ -130,6 +133,7 @@ public:
         const auto onControlRateHz = [this](const Parameter& param) {
             const auto controlRateHz = param.as_double();
             const auto controlPeriodS = 1.0f / controlRateHz;
+            if (mPublishTimer) mPublishTimer->cancel();
             mPublishTimer = create_timer(
                 std::chrono::duration<float>(controlPeriodS),
                 [this]() { this->publishControlSetpoints(); }

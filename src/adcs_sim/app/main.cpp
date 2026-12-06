@@ -66,6 +66,8 @@ class SimNode : public Node {
 
     void step () {
 
+        mAbsoluteTime += mDeltaTime;
+
         const float orbitalRate = 2.0f * M_PI / 5400.0f; // rad/s, estimated 90 minute orbit
         const Vector3f earthField = 30e-6f * Vector3f(std::cos(orbitalRate * mAbsoluteTime), std::sin(orbitalRate * mAbsoluteTime), 0.0f);
 
@@ -150,6 +152,7 @@ public:
         const auto onSimRateHz = [this](const Parameter& param) {
             const auto simRateHz = param.as_double();
             mDeltaTime = 1.0f / simRateHz;
+            if (mTimer) mTimer->cancel();
             mTimer = create_timer(
                 std::chrono::duration<float>(mDeltaTime),
                 [this]() { this->step(); }
