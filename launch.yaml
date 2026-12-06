@@ -75,6 +75,11 @@ launch:
       exec: "adcs_viz"
       name: "viz_node"
       output: "screen"
+      remap:
+        - from: "spacecraft"
+          to: "/adcs/spacecraft"
+        - from: "planet"
+          to: "/adcs/planet"
 
   - include:
       file: "$(find-pkg-share foxglove_bridge)/launch/foxglove_bridge_launch.xml"
