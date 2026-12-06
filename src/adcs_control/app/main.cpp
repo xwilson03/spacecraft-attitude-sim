@@ -11,12 +11,18 @@ import adcs.PDController;
 using Eigen::Vector3f;
 using adcs::PDController;
 using rclcpp::Node;
+using rclcpp::Parameter;
+using rclcpp::ParameterCallbackHandle;
+using rclcpp::ParameterEventHandler;
 using rclcpp::Publisher;
 using rclcpp::Subscription;
 using rclcpp::TimerBase;
 
 
 class ControlNode : public Node {
+
+    ParameterEventHandler mParamSub;
+    std::vector<ParameterCallbackHandle::SharedPtr> mParamHandles;
 
     PDController<float> mRWheelXActuatorController;
     PDController<float> mRWheelYActuatorController;
@@ -29,7 +35,6 @@ class ControlNode : public Node {
     adcs_msgs::msg::AttitudeCmd mAttitudeCmdMsg;
     Publisher<adcs_msgs::msg::AttitudeCmd>::SharedPtr mAttitudeCmdPub;
 
-    const float mPublishInterval = 0.01f;
     TimerBase::SharedPtr mPublishTimer;
 
 
@@ -109,21 +114,55 @@ public:
 
     ControlNode()
     : Node("control_node")
+    , mParamSub(this)
     , mSpacecraftSub(create_subscription<adcs_msgs::msg::Spacecraft>(
-        "adcs/spacecraft", 10, [this](adcs_msgs::msg::Spacecraft::ConstSharedPtr msg) {
+        "spacecraft", 10, [this](adcs_msgs::msg::Spacecraft::ConstSharedPtr msg) {
             std::scoped_lock lock (mSpacecraftMsgMutex);
             mLastSpacecraftMsg = msg;
         }
     ))
-    , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("adcs/cmd/attitude", 10))
-    , mPublishTimer(create_timer(std::chrono::duration<float>(mPublishInterval), [this]() { this->publishControlSetpoints(); }))
+    , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("attitude_cmd", 10))
     {
-        mRWheelXActuatorController.setKP(1.0f);
-        mRWheelYActuatorController.setKP(1.0f);
-        mRWheelZActuatorController.setKP(1.0f);
-        mRWheelXActuatorController.setKD(0.0f);
-        mRWheelYActuatorController.setKD(0.0f);
-        mRWheelZActuatorController.setKD(0.0f);
+        this->declare_parameter("control_rate_hz", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("rwheel_kp", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("rwheel_kd", rclcpp::PARAMETER_DOUBLE);
+
+        const auto onControlRateHz = [this](const Parameter& param) {
+            const auto controlRateHz = param.as_double();
+            const auto controlPeriodS = 1.0f / controlRateHz;
+            mPublishTimer = create_timer(
+                std::chrono::duration<float>(controlPeriodS),
+                [this]() { this->publishControlSetpoints(); }
+            );
+        };
+
+        const auto onRWheelKP = [this](const Parameter& param) {
+            const auto rWheelKP = param.as_double();
+            mRWheelXActuatorController.setKP(rWheelKP);
+            mRWheelYActuatorController.setKP(rWheelKP);
+            mRWheelZActuatorController.setKP(rWheelKP);
+        };
+
+        const auto onRWheelKD = [this](const Parameter& param) {
+            const auto rWheelKD = param.as_double();
+            mRWheelXActuatorController.setKD(rWheelKD);
+            mRWheelYActuatorController.setKD(rWheelKD);
+            mRWheelZActuatorController.setKD(rWheelKD);
+        };
+
+        const auto controlRateHz = this->get_parameter("control_rate_hz");
+        const auto rWheelKP = this->get_parameter("rwheel_kp");
+        const auto rWheelKD = this->get_parameter("rwheel_kd");
+
+        onControlRateHz(controlRateHz);
+        onRWheelKP(rWheelKP);
+        onRWheelKD(rWheelKD);
+
+        mParamHandles = {
+            mParamSub.add_parameter_callback("control_rate_hz", onControlRateHz),
+            mParamSub.add_parameter_callback("rwheel_kp", onRWheelKP),
+            mParamSub.add_parameter_callback("rwheel_kd", onRWheelKD)
+        };
     }
 };
 

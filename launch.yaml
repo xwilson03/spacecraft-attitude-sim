@@ -1,5 +1,19 @@
 launch:
 
+# Parameters
+
+  - set_parameter:
+      name: "control_rate_hz"
+      value: "10.0"
+  - set_parameter:
+      name: "rwheel_kp"
+      value: "1.0"
+  - set_parameter:
+      name: "rwheel_kd"
+      value: "0.0"
+
+# Nodes
+
   - node:
       pkg: "adcs_sim"
       exec: "adcs_sim"
@@ -11,6 +25,11 @@ launch:
       exec: "adcs_control"
       name: "control_node"
       output: "screen"
+      remap:
+        - from: "spacecraft"
+          to: "/adcs/spacecraft"
+        - from: "attitude_cmd"
+          to: "/adcs/cmd/attitude"
 
   - node:
       pkg: "adcs_viz"
