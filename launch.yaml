@@ -1,5 +1,10 @@
 launch:
 
+  # Shared by multiple nodes
+  - arg:
+      name: "orbit_normal"
+      default: "[1.0, -1.0, 0.0]"  # Orbit normal
+
   - node:
       pkg: "adcs_sim"
       exec: "adcs_sim"
@@ -16,6 +21,8 @@ launch:
         # Loop Rate
         - name: "sim_rate_hz"
           value: 1000.0
+        - name: "sim_time_scale"
+          value: 10.0
 
         # Spacecraft
         - name: "spacecraft_rot_inertia_kgm2"
@@ -25,7 +32,19 @@ launch:
 
         # Planet
         - name: "planet_ang_vel_rad_s"
-          value: [0.0, -0.01, 0.0]
+          value: [0.0, -7.2921e-5, 0.0]     # Earth's rotation
+        - name: "planet_dipole_am2"
+          value: [0.0, 8.0e+22, 0.0]        # Earth's magnetic moment
+        - name: "planet_radius_m"
+          value: 6.371e+6                   # Earth's mean radius
+        - name: "planet_grav_param_m3_s2"
+          value: 3.986e+14                  # Earth's gravitational parameter
+
+        # Orbit
+        - name: "orbit_altitude_m"
+          value: 5.0e+6                     # 5000 km orbit altitude, MEO
+        - name: "orbit_normal"
+          value: "$(var orbit_normal)"
 
         # Reaction Wheels
         - name: "rwheel_rot_inertia_kgm2"
@@ -80,6 +99,14 @@ launch:
           to: "/adcs/spacecraft"
         - from: "planet"
           to: "/adcs/planet"
+      param:
+        # Orbit
+        - name: "orbit_normal"
+          value: "$(var orbit_normal)"
+
+        # Camera
+        - name: "camera_offset_m"
+          value: [5.0, 5.0, 5.0]
 
   - include:
       file: "$(find-pkg-share foxglove_bridge)/launch/foxglove_bridge_launch.xml"

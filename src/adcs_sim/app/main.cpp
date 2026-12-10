@@ -18,6 +18,8 @@ import adcs.Spacecraft;
 #include <rclcpp/node.hpp>
 #include <rclcpp/rclcpp.hpp>
 
+using Eigen::AngleAxisd;
+using Eigen::Vector3d;
 using Eigen::Vector3f;
 using adcs::Magnetorquer;
 using adcs::ReactionWheel;
@@ -47,11 +49,19 @@ class SimNode : public Node {
     Publisher<adcs_msgs::msg::Spacecraft>::SharedPtr mSpacecraftPub;
     
     Rigidbody mPlanet;
+    Vector3f mPlanetDipole = Vector3f::Zero();
     adcs_msgs::msg::Rigidbody mPlanetMsg;
     Publisher<adcs_msgs::msg::Rigidbody>::SharedPtr mPlanetTFPub;
     
-    float mAbsoluteTime = 0.0f;
+
+    double mPlanetRadiusM = 0.0;
+    double mPlanetGravParamM3S2 = 0.0;
+    double mOrbitAltitudeM = 0.0;
+    Vector3f mOrbitNormal = Vector3f::Zero();
+    double mCraftOrbitPhaseRad = 0.0;
+
     float mDeltaTime = 0.0f;
+    float mTimeScale = 1.0f;
     TimerBase::SharedPtr mTimer;
 
 
@@ -64,16 +74,41 @@ class SimNode : public Node {
         mSpacecraft.magtorqueZ().setDipole(msg->mtorq_dipoles[2]);
     }
 
+    Vector3f computePlanetFieldAtCraft () const {
+
+        const Vector3f planetDipoleScene = mPlanet.rotation() * mPlanetDipole;
+        const Vector3f craftDeltaPos = mSpacecraft.position() - mPlanet.position();
+
+        const float distToCraft = craftDeltaPos.norm();
+        if (distToCraft <= 0.0f) return Vector3f::Zero();
+        const Vector3f rHat = craftDeltaPos.normalized();
+
+        // mu0 ~= 4pi * 1e-7
+        // B = (mu0 / 4pi) * ( 3 * (m·rHat) * rHat - m ) / r^3
+        return 1e-7 * (3.0f * planetDipoleScene.dot(rHat) * rHat - planetDipoleScene) / std::pow(distToCraft, 3);
+    }
+
+    void stepCraftOrbit (const float deltaTime) {
+        const double orbitRadiusM = mPlanetRadiusM + mOrbitAltitudeM;
+        const double orbitRateRadS = std::sqrt(mPlanetGravParamM3S2 / std::pow(orbitRadiusM, 3)); // keplers 3rd law
+
+        mCraftOrbitPhaseRad = std::fmod(mCraftOrbitPhaseRad + orbitRateRadS * deltaTime, 2.0 * std::numbers::pi);
+
+        const Vector3d craftOrbitStartDir = mOrbitNormal.unitOrthogonal().cast<double>();
+        const Vector3d craftOrbitCurrentDir = AngleAxisd(mCraftOrbitPhaseRad, mOrbitNormal.cast<double>()) * craftOrbitStartDir;
+        mSpacecraft.setPosition(mPlanet.position() + (orbitRadiusM * craftOrbitCurrentDir).cast<float>());
+    }
+
     void step () {
 
-        mAbsoluteTime += mDeltaTime;
+        const float deltaTime = mDeltaTime * mTimeScale;
 
-        const float orbitalRate = 2.0f * M_PI / 5400.0f; // rad/s, estimated 90 minute orbit
-        const Vector3f earthField = 30e-6f * Vector3f(std::cos(orbitalRate * mAbsoluteTime), std::sin(orbitalRate * mAbsoluteTime), 0.0f);
+        stepCraftOrbit(deltaTime);
+        const Vector3f earthField = computePlanetFieldAtCraft();
 
         mSpacecraft.setEarthFieldCraft(mSpacecraft.rotation().conjugate().matrix() * earthField);
-        mSpacecraft.step(mDeltaTime);
-        mPlanet.step(mDeltaTime);
+        mSpacecraft.step(deltaTime);
+        mPlanet.step(deltaTime);
 
         adcs::toMsg(mSpacecraft, mSpacecraftMsg);
         mSpacecraftPub->publish(mSpacecraftMsg);
@@ -110,7 +145,9 @@ public:
                 if (
                     param_name == "spacecraft_rot_inertia_kgm2" ||
                     param_name == "spacecraft_ang_vel_rad_s" ||
-                    param_name == "planet_ang_vel_rad_s"
+                    param_name == "planet_ang_vel_rad_s" ||
+                    param_name == "planet_dipole_am2" ||
+                    param_name == "orbit_normal"
                 ) {
                     if (param.as_double_array().size() != 3) {
                         result.successful = false;
@@ -129,11 +166,17 @@ public:
         // Declare parameters
 
         this->declare_parameter("sim_rate_hz", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("sim_time_scale", rclcpp::PARAMETER_DOUBLE);
 
         this->declare_parameter("spacecraft_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE_ARRAY);
         this->declare_parameter("spacecraft_ang_vel_rad_s", rclcpp::PARAMETER_DOUBLE_ARRAY);
 
         this->declare_parameter("planet_ang_vel_rad_s", rclcpp::PARAMETER_DOUBLE_ARRAY);
+        this->declare_parameter("planet_dipole_am2", rclcpp::PARAMETER_DOUBLE_ARRAY);
+        this->declare_parameter("planet_radius_m", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("planet_grav_param_m3_s2", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("orbit_altitude_m", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("orbit_normal", rclcpp::PARAMETER_DOUBLE_ARRAY);
 
         this->declare_parameter("rwheel_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("rwheel_max_voltage_v", rclcpp::PARAMETER_DOUBLE);
@@ -157,6 +200,10 @@ public:
                 std::chrono::duration<float>(mDeltaTime),
                 [this]() { this->step(); }
             );
+        };
+
+        const auto onSimTimeScale = [this](const Parameter& param) {
+            mTimeScale = param.as_double();
         };
 
         const auto onSpacecraftRotInertiaKgM2 = [this](const Parameter& param) {
@@ -184,6 +231,33 @@ public:
                 angVelRadS[1],
                 angVelRadS[2]
             ));
+        };
+
+        const auto onPlanetDipoleAm2 = [this](const Parameter& param) {
+            const auto dipoleAm2 = param.as_double_array();
+            mPlanetDipole = Vector3f(
+                dipoleAm2[0],
+                dipoleAm2[1],
+                dipoleAm2[2]
+            );
+        };
+
+        const auto onPlanetRadiusM = [this](const Parameter& param) {
+            mPlanetRadiusM = param.as_double();
+            mPlanet.setScale(Vector3f::Constant(mPlanetRadiusM));
+        };
+
+        const auto onPlanetGravParamM3S2 = [this](const Parameter& param) {
+            mPlanetGravParamM3S2 = param.as_double();
+        };
+
+        const auto onOrbitNormal = [this](const Parameter& param) {
+            const auto normal = param.as_double_array();
+            mOrbitNormal = Vector3f(normal[0], normal[1], normal[2]).normalized();
+        };
+
+        const auto onOrbitAltitudeM = [this](const Parameter& param) {
+            mOrbitAltitudeM = param.as_double();
         };
 
         const auto onRWheelRotInertiaKgM2 = [this](const Parameter& param) {
@@ -276,9 +350,15 @@ public:
             std::function<void(const Parameter&)>
         >> paramCallbacks {
             { "sim_rate_hz",                 onSimRateHz },
+            { "sim_time_scale",              onSimTimeScale },
             { "spacecraft_rot_inertia_kgm2", onSpacecraftRotInertiaKgM2 },
             { "spacecraft_ang_vel_rad_s",    onSpacecraftAngVelRadS },
             { "planet_ang_vel_rad_s",        onPlanetAngVelRadS },
+            { "planet_dipole_am2",           onPlanetDipoleAm2 },
+            { "planet_radius_m",             onPlanetRadiusM },
+            { "planet_grav_param_m3_s2",     onPlanetGravParamM3S2 },
+            { "orbit_altitude_m",            onOrbitAltitudeM },
+            { "orbit_normal",                onOrbitNormal },
             { "rwheel_rot_inertia_kgm2",     onRWheelRotInertiaKgM2 },
             { "rwheel_max_voltage_v",        onRWheelMaxVoltageV },
             { "rwheel_max_current_a",        onRWheelMaxCurrentA },
@@ -298,8 +378,7 @@ public:
 
         // Non-parameterized initialization
 
-        mPlanet.setRotation( Vector3f(-45.0f, 0.0f, 15.0f) * std::numbers::pi_v<float> / 180.0f );
-        mPlanet.setPosition( Vector3f(5.5f, 4.0f, 4.5f) );
+        mPlanet.setRotation( Vector3f(-45.0f, 0.0f, 15.0f) * std::numbers::pi / 180.0f );
     }
 };
 

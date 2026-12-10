@@ -20,8 +20,9 @@ using Eigen::Vector3f;
 namespace adcs {
 
 struct Pose {
-    Vector3f position;
-    Quaternionf rotation;
+    Vector3f position = Vector3f::Zero();
+    Quaternionf rotation = Quaternionf::Identity();
+    Vector3f scale = Vector3f::Ones();
 };
 
 struct Scene {
@@ -105,11 +106,11 @@ class GLSimWidget : public QOpenGLWidget , protected QOpenGLExtraFunctions {
     Scene& mScene;
     Matrix4f mProjectionMatrix = Matrix4f::Zero();
 
-    const float cameraVertFovDeg = 70.0f;
-    const float cameraNearPlane = 0.01f;
-    const float cameraFarPlane = 100.0f;
+    const float mCameraVertFovDeg = 70.0f;
+    const float mCameraNearPlane = 1.0f;
+    const float mCameraFarPlane = 5.0e7f;
     // use vertical FOV to compute distance from camera where screen height = 2 world units (+-1)
-    const float focalDistance = 1.0f / std::tan((cameraVertFovDeg * pi / 180.0f) / 2.0f);
+    const float mFocalDistance = 1.0f / std::tan((mCameraVertFovDeg * pi / 180.0f) / 2.0f);
 
 
     TexVertex createSphereVertex (const float phi, const float theta);
