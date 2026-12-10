@@ -1,0 +1,6 @@
+std_msgs/Header header
+
+geometry_msgs/Vector3 craft_momentum_goal
+geometry_msgs/Vector3 rwheel_velocity_goal
+geometry_msgs/Vector3 mtorq_torque_goal
+geometry_msgs/Vector3 mtorq_dipole_goal

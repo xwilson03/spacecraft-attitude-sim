@@ -1,4 +1,5 @@
 #include "adcs_msgs/msg/attitude_cmd.hpp"
+#include "adcs_msgs/msg/control_goal.hpp"
 #include "adcs_msgs/msg/spacecraft.hpp"
 #include <Eigen/Dense>
 #include <algorithm>
@@ -37,6 +38,9 @@ class ControlNode : public Node {
 
     adcs_msgs::msg::AttitudeCmd mAttitudeCmdMsg;
     Publisher<adcs_msgs::msg::AttitudeCmd>::SharedPtr mAttitudeCmdPub;
+
+    adcs_msgs::msg::ControlGoal mControlGoalMsg;
+    Publisher<adcs_msgs::msg::ControlGoal>::SharedPtr mControlGoalPub;
 
     TimerBase::SharedPtr mPublishTimer;
 
@@ -111,6 +115,34 @@ class ControlNode : public Node {
         };
 
         mAttitudeCmdPub->publish(mAttitudeCmdMsg);
+
+        // Publish goals for debug/visualization
+        mControlGoalMsg.header.stamp = now;
+
+        const Vector3f craftHGoal = craftH + craftHError;
+        const Vector3f rWheelWGoal (
+            spacecraftMsg.rwheel_x.rigidbody.angular_velocity.x + rWheelWError.x(),
+            spacecraftMsg.rwheel_y.rigidbody.angular_velocity.y + rWheelWError.y(),
+            spacecraftMsg.rwheel_z.rigidbody.angular_velocity.z + rWheelWError.z()
+        );
+
+        mControlGoalMsg.craft_momentum_goal.x = craftHGoal.x();
+        mControlGoalMsg.craft_momentum_goal.y = craftHGoal.y();
+        mControlGoalMsg.craft_momentum_goal.z = craftHGoal.z();
+
+        mControlGoalMsg.rwheel_velocity_goal.x = rWheelWGoal.x();
+        mControlGoalMsg.rwheel_velocity_goal.y = rWheelWGoal.y();
+        mControlGoalMsg.rwheel_velocity_goal.z = rWheelWGoal.z();
+
+        mControlGoalMsg.mtorq_torque_goal.x = magtorqueTorqueGoal.x();
+        mControlGoalMsg.mtorq_torque_goal.y = magtorqueTorqueGoal.y();
+        mControlGoalMsg.mtorq_torque_goal.z = magtorqueTorqueGoal.z();
+
+        mControlGoalMsg.mtorq_dipole_goal.x = magtorqueDipoleGoal.x();
+        mControlGoalMsg.mtorq_dipole_goal.y = magtorqueDipoleGoal.y();
+        mControlGoalMsg.mtorq_dipole_goal.z = magtorqueDipoleGoal.z();
+
+        mControlGoalPub->publish(mControlGoalMsg);
     };
 
 public:
@@ -125,6 +157,7 @@ public:
         }
     ))
     , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("attitude_cmd", 10))
+    , mControlGoalPub(create_publisher<adcs_msgs::msg::ControlGoal>("control_goal", 10))
     {
         this->declare_parameter("control_rate_hz", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("rwheel_kp", rclcpp::PARAMETER_DOUBLE);
