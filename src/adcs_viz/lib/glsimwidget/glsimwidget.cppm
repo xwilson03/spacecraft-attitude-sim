@@ -6,6 +6,7 @@ export module adcs.GLSimWidget;
 // remove if possible!
 export namespace Eigen {
     using Eigen::AngleAxisf;
+    using Eigen::Matrix3f;
     using Eigen::Quaternionf;
     using Eigen::Vector3f;
 }

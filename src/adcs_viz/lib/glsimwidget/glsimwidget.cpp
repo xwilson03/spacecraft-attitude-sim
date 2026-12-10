@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <format>
 #include <iostream>
+#include <limits>
 #include <random>
 #include <source_location>
 
@@ -271,18 +272,22 @@ void GLSimWidget::paintGL() {
         cameraPose = mScene.camera;
     }
 
+    // Center visual around spacecraft
+    planetPose.position -= spacecraftPose.position;
+    spacecraftPose.position.setZero();
+
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     // Recalculate mvp in case aspect ratio or model transform changed
     const auto aspectRatio = static_cast<float>(width()) / static_cast<float>(height());
-    mProjectionMatrix(0, 0) = focalDistance / aspectRatio;
+    mProjectionMatrix(0, 0) = mFocalDistance / aspectRatio;
 
     Matrix4f craftModelMatrix = Matrix4f::Identity();
     craftModelMatrix.block<3,3>(0,0) = spacecraftPose.rotation.toRotationMatrix();
     craftModelMatrix.block<3,1>(0,3) = spacecraftPose.position;
 
     Matrix4f planetModelMatrix = Matrix4f::Identity();
-    planetModelMatrix.block<3,3>(0,0) = planetPose.rotation.toRotationMatrix();
+    planetModelMatrix.block<3,3>(0,0) = planetPose.rotation.toRotationMatrix() * planetPose.scale.asDiagonal();
     planetModelMatrix.block<3,1>(0,3) = planetPose.position;
 
     Matrix4f viewMatrix = Matrix4f::Identity();
@@ -291,6 +296,7 @@ void GLSimWidget::paintGL() {
     viewMatrix.block<3,1>(0,3) = -cameraRotInv * cameraPose.position;
 
     Matrix4f starsModelMatrix = Matrix4f::Identity();
+    starsModelMatrix.block<3,3>(0,0) *= 0.5f * mCameraFarPlane;
     starsModelMatrix.block<3,1>(0, 3) = cameraPose.position;
 
     Matrix4f atmoScaleMatrix = Matrix4f::Identity();
@@ -331,10 +337,8 @@ void GLSimWidget::paintGL() {
 
         // Bind and render mesh
         glDepthMask(GL_FALSE);
-        glCullFace(GL_FRONT); // Flip the cull direction for better resolution
         QOpenGLVertexArrayObject::Binder vaoBinder(&mPlanetVAO);
         glDrawArrays(GL_TRIANGLES, 0, mPlanetVertices.size());
-        glCullFace(GL_BACK); 
         glDepthMask(GL_TRUE);
 
         mPlanetTex.release();
@@ -386,10 +390,10 @@ GLSimWidget::GLSimWidget(Scene& aScene)
     // Projection Matrix
     float aspectRatio = static_cast<float>(width()) / static_cast<float>(height());
 
-    mProjectionMatrix(0, 0) = focalDistance / aspectRatio;                                                          // scale X to +-1 in screen-space
-    mProjectionMatrix(1, 1) = focalDistance;                                                                        // scale Y to +-1 in screen-space
-    mProjectionMatrix(2, 2) = (cameraNearPlane + cameraFarPlane) / (cameraFarPlane - cameraNearPlane) * -1;         // depth = (Az + B) / (-z); scale
-    mProjectionMatrix(2, 3) = cameraFarPlane * 2.0f * (cameraNearPlane / (cameraFarPlane - cameraNearPlane) * -1);  //    near plane to -1 and far to +1
+    mProjectionMatrix(0, 0) = mFocalDistance / aspectRatio;                                                          // scale X to +-1 in screen-space
+    mProjectionMatrix(1, 1) = mFocalDistance;                                                                        // scale Y to +-1 in screen-space
+    mProjectionMatrix(2, 2) = (mCameraNearPlane + mCameraFarPlane) / (mCameraFarPlane - mCameraNearPlane) * -1;         // depth = (Az + B) / (-z); scale
+    mProjectionMatrix(2, 3) = mCameraFarPlane * 2.0f * (mCameraNearPlane / (mCameraFarPlane - mCameraNearPlane) * -1);  //    near plane to -1 and far to +1
     mProjectionMatrix(3, 2) = -1.0f;                                                                                // divide all by -z for perspective scaling
 
     // Import Asset Data
