@@ -10,6 +10,7 @@ find_package(sensor_msgs REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
     "msg/Actuator.msg"
     "msg/AttitudeCmd.msg"
+    "msg/ControlGoal.msg"
     "msg/Magnetorquer.msg"
     "msg/ReactionWheel.msg"
     "msg/Rigidbody.msg"
