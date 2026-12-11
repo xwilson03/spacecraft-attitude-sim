@@ -1,7 +1,4 @@
-# Properties
-float32 rotational_inertia
-uint8 axis
+std_msgs/Header header
 
-# State
-adcs_msgs/Rigidbody rigidbody
-adcs_msgs/Actuator actuator
+float32 angular_velocity
+float32 voltage
