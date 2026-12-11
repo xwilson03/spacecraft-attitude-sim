@@ -36,6 +36,7 @@ class ControlNode : public Node {
     ParameterEventHandler mParamSub;
     std::vector<ParameterCallbackHandle::SharedPtr> mParamHandles;
 
+    Vector3f mCraftRotInertiaKgM2 = Vector3f::Zero();
     float mRWheelRotInertiaKgM2 = 0.0f;
     std::array<PDController<float>, 3> mRWheelActuatorControllers;
 
@@ -80,18 +81,18 @@ class ControlNode : public Node {
 
         // Compute craft momentum
         const auto& craftW = spacecraftMsg.angular_velocity;
-        const auto& craftJ = spacecraftMsg.rotational_inertia;
+        const Vector3f& craftJ = mCraftRotInertiaKgM2;
         const Vector3f craftH (
-            craftW.x * craftJ.x,
-            craftW.y * craftJ.y,
-            craftW.z * craftJ.z
+            craftW.x * craftJ.x(),
+            craftW.y * craftJ.y(),
+            craftW.z * craftJ.z()
         );
 
         // Find craft intermediate axis
         std::vector<std::pair<float, size_t>> craftJSorted = {
-            {craftJ.x, 0u},
-            {craftJ.y, 1u},
-            {craftJ.z, 2u}
+            {craftJ.x(), 0u},
+            {craftJ.y(), 1u},
+            {craftJ.z(), 2u}
         };
         std::sort(craftJSorted.begin(), craftJSorted.end());
         const size_t craftIntermediateAxis = craftJSorted[1].second;
@@ -237,6 +238,15 @@ public:
             );
         };
 
+        const auto onSpacecraftRotInertiaKgM2 = [this](const Parameter& param) {
+            const auto rotInertiaKgM2 = param.as_double_array();
+            mCraftRotInertiaKgM2 = Vector3f(
+                rotInertiaKgM2[0],
+                rotInertiaKgM2[1],
+                rotInertiaKgM2[2]
+            );
+        };
+
         const auto onRWheelRotInertiaKgM2 = [this](const Parameter& param) {
             mRWheelRotInertiaKgM2 = param.as_double();
         };
@@ -260,12 +270,14 @@ public:
         const auto rWheelKD = this->get_parameter("rwheel_kd");
 
         onControlRateHz(controlRateHz);
+        onSpacecraftRotInertiaKgM2(this->get_parameter("spacecraft_rot_inertia_kgm2"));
         onRWheelRotInertiaKgM2(this->get_parameter("rwheel_rot_inertia_kgm2"));
         onRWheelKP(rWheelKP);
         onRWheelKD(rWheelKD);
 
         mParamHandles = {
             mParamSub.add_parameter_callback("control_rate_hz", onControlRateHz),
+            mParamSub.add_parameter_callback("spacecraft_rot_inertia_kgm2", onSpacecraftRotInertiaKgM2),
             mParamSub.add_parameter_callback("rwheel_rot_inertia_kgm2", onRWheelRotInertiaKgM2),
             mParamSub.add_parameter_callback("rwheel_kp", onRWheelKP),
             mParamSub.add_parameter_callback("rwheel_kd", onRWheelKD)

@@ -66,8 +66,6 @@ void toMsg (
 ) {
     toMsg(static_cast<const Transform&>(in), out.transform);
     toMsg(in.angularVelocity(),              out.angular_velocity);
-    toMsg(in.torque(),                       out.torque);
-    toMsg(in.rotationalInertia(),            out.rotational_inertia);
 }
 
 void toMsg (
