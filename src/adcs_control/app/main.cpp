@@ -6,6 +6,7 @@
 #include <mutex>
 #include <utility>
 #include <vector>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <rclcpp/subscription.hpp>
 #include <rclcpp/timer.hpp>
@@ -14,6 +15,7 @@ import adcs.PDController;
 
 using Eigen::Vector3f;
 using adcs::PDController;
+using rcl_interfaces::msg::SetParametersResult;
 using rclcpp::Node;
 using rclcpp::Parameter;
 using rclcpp::ParameterCallbackHandle;
@@ -21,10 +23,12 @@ using rclcpp::ParameterEventHandler;
 using rclcpp::Publisher;
 using rclcpp::Subscription;
 using rclcpp::TimerBase;
+using rclcpp::node_interfaces::OnSetParametersCallbackHandle;
 
 
 class ControlNode : public Node {
 
+    OnSetParametersCallbackHandle::SharedPtr mParamValidatorHandle;
     ParameterEventHandler mParamSub;
     std::vector<ParameterCallbackHandle::SharedPtr> mParamHandles;
 
@@ -159,6 +163,46 @@ public:
     , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("attitude_cmd", 10))
     , mControlGoalPub(create_publisher<adcs_msgs::msg::ControlGoal>("control_goal", 10))
     {
+        int axisNum = 0;
+        for (const auto& axis : {"x", "y", "z"}) {
+            mRWheelSubs[axisNum] = create_subscription<adcs_msgs::msg::ReactionWheel>(
+                std::format("rwheel/{}", axis), 10, [this, axisNum](adcs_msgs::msg::ReactionWheel::ConstSharedPtr msg) {
+                    std::scoped_lock lock (mStateMsgMutex);
+                    mLastRWheelMsgs[axisNum] = msg;
+                }
+            );
+            axisNum++;
+        }
+
+        // Set up parameter validation
+
+        const auto validateParams = [](const std::vector<Parameter>& params) {
+            SetParametersResult result;
+            result.successful = true;
+
+            for (const auto& param : params) {
+                const auto param_name = param.get_name();
+
+                // 3-float arrays
+                if (param_name == "spacecraft_rot_inertia_kgm2") {
+                    if (param.as_double_array().size() != 3) {
+                        result.successful = false;
+                        result.reason = std::format("{} must contain exactly 3 elements", param_name);
+                        return result;
+                    }
+                }
+            }
+
+            return result;
+        };
+
+        mParamValidatorHandle = this->add_on_set_parameters_callback(validateParams);
+
+
+        // Declare parameters
+
+        this->declare_parameter("spacecraft_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE_ARRAY);
+        this->declare_parameter("rwheel_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("control_rate_hz", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("rwheel_kp", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("rwheel_kd", rclcpp::PARAMETER_DOUBLE);

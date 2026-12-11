@@ -1,9 +1,15 @@
 launch:
 
-  # Shared by multiple nodes
+  # Params shared by multiple nodes
+
   - arg:
       name: "orbit_normal"
-      default: "[1.0, -1.0, 0.0]"  # Orbit normal
+      default: "[1.0, -1.0, 0.0]"
+  - arg:
+      name: "rwheel_rot_inertia_kgm2"
+      default: "0.05"
+
+  # Nodes
 
   - node:
       pkg: "adcs_sim"
@@ -48,7 +54,7 @@ launch:
 
         # Reaction Wheels
         - name: "rwheel_rot_inertia_kgm2"
-          value: 0.05
+          value: "$(var rwheel_rot_inertia_kgm2)"
         - name: "rwheel_max_voltage_v"
           value: 24.0
         - name: "rwheel_max_current_a"
@@ -86,6 +92,8 @@ launch:
           value: 10.0
 
         # Reaction Wheels
+        - name: "rwheel_rot_inertia_kgm2"
+          value: "$(var rwheel_rot_inertia_kgm2)"
         - name: "rwheel_kp"
           value: 1.0
         - name: "rwheel_kd"
