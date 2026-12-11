@@ -1,9 +1,18 @@
 launch:
 
-  # Shared by multiple nodes
+  # Params shared by multiple nodes
+
   - arg:
       name: "orbit_normal"
-      default: "[1.0, -1.0, 0.0]"  # Orbit normal
+      default: "[1.0, -1.0, 0.0]"
+  - arg:
+      name: "spacecraft_rot_inertia_kgm2"
+      default: "[4454.7, 4061.2, 5967.6]"  # Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
+  - arg:
+      name: "rwheel_rot_inertia_kgm2"
+      default: "0.05"
+
+  # Nodes
 
   - node:
       pkg: "adcs_sim"
@@ -17,6 +26,20 @@ launch:
           to: "/adcs/planet"
         - from: "attitude_cmd"
           to: "/adcs/cmd/attitude"
+        - from: "earth_field"
+          to: "/adcs/earth_field"
+        - from: "rwheel/x"
+          to: "/adcs/rwheel/x"
+        - from: "rwheel/y"
+          to: "/adcs/rwheel/y"
+        - from: "rwheel/z"
+          to: "/adcs/rwheel/z"
+        - from: "mtorq/x"
+          to: "/adcs/mtorq/x"
+        - from: "mtorq/y"
+          to: "/adcs/mtorq/y"
+        - from: "mtorq/z"
+          to: "/adcs/mtorq/z"
       param:
         # Loop Rate
         - name: "sim_rate_hz"
@@ -26,7 +49,7 @@ launch:
 
         # Spacecraft
         - name: "spacecraft_rot_inertia_kgm2"
-          value: [4454.7, 4061.2, 5967.6]  # Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
+          value: "$(var spacecraft_rot_inertia_kgm2)"
         - name: "spacecraft_ang_vel_rad_s"
           value: [0.31416, 0.01, 0.01]     # Galileo spun at 3rpm around its major axis; we spin around the intermediate for instability
 
@@ -48,7 +71,7 @@ launch:
 
         # Reaction Wheels
         - name: "rwheel_rot_inertia_kgm2"
-          value: 0.05
+          value: "$(var rwheel_rot_inertia_kgm2)"
         - name: "rwheel_max_voltage_v"
           value: 24.0
         - name: "rwheel_max_current_a"
@@ -76,6 +99,14 @@ launch:
       remap:
         - from: "spacecraft"
           to: "/adcs/spacecraft"
+        - from: "earth_field"
+          to: "/adcs/earth_field"
+        - from: "rwheel/x"
+          to: "/adcs/rwheel/x"
+        - from: "rwheel/y"
+          to: "/adcs/rwheel/y"
+        - from: "rwheel/z"
+          to: "/adcs/rwheel/z"
         - from: "attitude_cmd"
           to: "/adcs/cmd/attitude"
         - from: "control_goal"
@@ -85,7 +116,13 @@ launch:
         - name: "control_rate_hz"
           value: 10.0
 
+        # Spacecraft
+        - name: "spacecraft_rot_inertia_kgm2"
+          value: "$(var spacecraft_rot_inertia_kgm2)"
+
         # Reaction Wheels
+        - name: "rwheel_rot_inertia_kgm2"
+          value: "$(var rwheel_rot_inertia_kgm2)"
         - name: "rwheel_kp"
           value: 1.0
         - name: "rwheel_kd"

@@ -8,13 +8,11 @@ find_package(geometry_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
-    "msg/Actuator.msg"
     "msg/AttitudeCmd.msg"
     "msg/ControlGoal.msg"
     "msg/Magnetorquer.msg"
     "msg/ReactionWheel.msg"
     "msg/Rigidbody.msg"
-    "msg/Spacecraft.msg"
     "msg/Transform.msg"
     DEPENDENCIES
         geometry_msgs

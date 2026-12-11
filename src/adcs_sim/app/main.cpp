@@ -5,16 +5,17 @@ import adcs.Rigidbody;
 import adcs.Spacecraft;
 
 #include <Eigen/Dense>
+#include <array>
 #include <adcs_msgs/msg/attitude_cmd.hpp>
 #include <adcs_msgs/msg/magnetorquer.hpp>
 #include <adcs_msgs/msg/reaction_wheel.hpp>
 #include <adcs_msgs/msg/rigidbody.hpp>
-#include <adcs_msgs/msg/spacecraft.hpp>
 #include <format>
 #include <functional>
 #include <string>
 #include <utility>
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
+#include <sensor_msgs/msg/magnetic_field.hpp>
 #include <rclcpp/node.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -45,8 +46,17 @@ class SimNode : public Node {
     Subscription<adcs_msgs::msg::AttitudeCmd>::SharedPtr mAttitudeCmdSub;
 
     Spacecraft mSpacecraft;
-    adcs_msgs::msg::Spacecraft mSpacecraftMsg;
-    Publisher<adcs_msgs::msg::Spacecraft>::SharedPtr mSpacecraftPub;
+    adcs_msgs::msg::Rigidbody mSpacecraftMsg;
+    Publisher<adcs_msgs::msg::Rigidbody>::SharedPtr mSpacecraftPub;
+
+    sensor_msgs::msg::MagneticField mEarthFieldMsg;
+    Publisher<sensor_msgs::msg::MagneticField>::SharedPtr mEarthFieldPub;
+
+    std::array<adcs_msgs::msg::ReactionWheel, 3> mRWheelMsgs;
+    std::array<Publisher<adcs_msgs::msg::ReactionWheel>::SharedPtr, 3> mRWheelPubs;
+
+    std::array<adcs_msgs::msg::Magnetorquer, 3> mMTorqMsgs;
+    std::array<Publisher<adcs_msgs::msg::Magnetorquer>::SharedPtr, 3> mMTorqPubs;
     
     Rigidbody mPlanet;
     Vector3f mPlanetDipole = Vector3f::Zero();
@@ -99,6 +109,47 @@ class SimNode : public Node {
         mSpacecraft.setPosition(mPlanet.position() + (orbitRadiusM * craftOrbitCurrentDir).cast<float>());
     }
 
+    void publishState () {
+
+        const auto now = this->now();
+
+        adcs::toMsg(mSpacecraft, mSpacecraftMsg);
+        mSpacecraftMsg.header.stamp = now;
+        mSpacecraftPub->publish(mSpacecraftMsg);
+
+        adcs::toMsg(mSpacecraft.earthFieldCraft(), mEarthFieldMsg);
+        mEarthFieldMsg.header.stamp = now;
+        mEarthFieldPub->publish(mEarthFieldMsg);
+
+        const std::array rwheels {
+            &mSpacecraft.rWheelX(),
+            &mSpacecraft.rWheelY(),
+            &mSpacecraft.rWheelZ()
+        };
+
+        for (int i = 0; i < 3; ++i) {
+            adcs::toMsg(*rwheels[i], mRWheelMsgs[i]);
+            mRWheelMsgs[i].header.stamp = now;
+            mRWheelPubs[i]->publish(mRWheelMsgs[i]);
+        }
+
+        const std::array mtorqs {
+            &mSpacecraft.magtorqueX(),
+            &mSpacecraft.magtorqueY(),
+            &mSpacecraft.magtorqueZ()
+        };
+
+        for (int i = 0; i < 3; ++i) {
+            adcs::toMsg(*mtorqs[i], mMTorqMsgs[i]);
+            mMTorqMsgs[i].header.stamp = now;
+            mMTorqPubs[i]->publish(mMTorqMsgs[i]);
+        }
+
+        adcs::toMsg(mPlanet, mPlanetMsg);
+        mPlanetMsg.header.stamp = now;
+        mPlanetTFPub->publish(mPlanetMsg);
+    }
+
     void step () {
 
         const float deltaTime = mDeltaTime * mTimeScale;
@@ -110,11 +161,7 @@ class SimNode : public Node {
         mSpacecraft.step(deltaTime);
         mPlanet.step(deltaTime);
 
-        adcs::toMsg(mSpacecraft, mSpacecraftMsg);
-        mSpacecraftPub->publish(mSpacecraftMsg);
-
-        adcs::toMsg(mPlanet, mPlanetMsg);
-        mPlanetTFPub->publish(mPlanetMsg);
+        publishState();
     }
 
 public:
@@ -127,9 +174,16 @@ public:
             this->onAttitudeCmd(msg);
         }
     ))
-    , mSpacecraftPub(create_publisher<adcs_msgs::msg::Spacecraft>("spacecraft", 10))
+    , mSpacecraftPub(create_publisher<adcs_msgs::msg::Rigidbody>("spacecraft", 10))
+    , mEarthFieldPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field", 10))
     , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("planet", 10))
     {
+        int axisNum = 0;
+        for (const auto& axis : {"x", "y", "z"}) {
+            mRWheelPubs[axisNum] = create_publisher<adcs_msgs::msg::ReactionWheel>(std::format("rwheel/{}", axis), 10);
+            mMTorqPubs[axisNum] = create_publisher<adcs_msgs::msg::Magnetorquer>(std::format("mtorq/{}", axis), 10);
+            axisNum++;
+        }
 
         // Set up parameter validation
 

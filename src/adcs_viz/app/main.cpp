@@ -1,5 +1,4 @@
 #include "adcs_msgs/msg/rigidbody.hpp"
-#include "adcs_msgs/msg/spacecraft.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include <QApplication>
 #include <QTimer>
@@ -35,7 +34,7 @@ class VizNode : public Node {
     ParameterEventHandler mParamSub;
     std::vector<ParameterCallbackHandle::SharedPtr> mParamHandles;
 
-    Subscription<adcs_msgs::msg::Spacecraft>::SharedPtr mSpacecraftSub;
+    Subscription<adcs_msgs::msg::Rigidbody>::SharedPtr mSpacecraftSub;
     Subscription<adcs_msgs::msg::Rigidbody>::SharedPtr mPlanetSub;
 
     Vector3f    mCameraOffset = Vector3f::Zero();
@@ -66,14 +65,14 @@ class VizNode : public Node {
     }
 
 
-    void updateSpacecraft (const adcs_msgs::msg::Spacecraft& msg) {
+    void updateSpacecraft (const adcs_msgs::msg::Rigidbody& msg) {
     
         const std::scoped_lock lock (mScene.mutex);
 
-        const auto& pos = msg.rigidbody.transform.position;
+        const auto& pos = msg.transform.position;
         mScene.spacecraft.position << pos.x, pos.y, pos.z;
 
-        const auto& rot = msg.rigidbody.transform.rotation;
+        const auto& rot = msg.transform.rotation;
         mScene.spacecraft.rotation.coeffs() << rot.x, rot.y, rot.z, rot.w;
 
         updateCamera();
@@ -101,8 +100,8 @@ public:
     : Node("viz_node")
     , mScene(aScene)
     , mParamSub(this)
-    , mSpacecraftSub(create_subscription<adcs_msgs::msg::Spacecraft>(
-        "spacecraft", 10, [this] (const adcs_msgs::msg::Spacecraft& msg) { this->updateSpacecraft(msg); }
+    , mSpacecraftSub(create_subscription<adcs_msgs::msg::Rigidbody>(
+        "spacecraft", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updateSpacecraft(msg); }
     ))
     , mPlanetSub(create_subscription<adcs_msgs::msg::Rigidbody>(
         "planet", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
