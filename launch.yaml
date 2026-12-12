@@ -34,6 +34,16 @@ launch:
           to: "/adcs/rwheel/y"
         - from: "rwheel/z"
           to: "/adcs/rwheel/z"
+        - from: "spacecraft_truth"
+          to: "/adcs/truth/spacecraft"
+        - from: "earth_field_truth"
+          to: "/adcs/truth/earth_field"
+        - from: "rwheel_truth/x"
+          to: "/adcs/truth/rwheel/x"
+        - from: "rwheel_truth/y"
+          to: "/adcs/truth/rwheel/y"
+        - from: "rwheel_truth/z"
+          to: "/adcs/truth/rwheel/z"
         - from: "mtorq/x"
           to: "/adcs/mtorq/x"
         - from: "mtorq/y"
@@ -46,6 +56,22 @@ launch:
           value: 1000.0
         - name: "sim_time_scale"
           value: 10.0
+
+        # Sensor Noise; error factors are multipliers, flat noise is additive
+        - name: "craft_attitude_noise_flat_rad"
+          value: 0.002
+        - name: "craft_ang_vel_noise_factor"
+          value: 0.01
+        - name: "craft_ang_vel_noise_flat_rad_s"
+          value: 0.001
+        - name: "craft_earth_field_noise_factor"
+          value: 0.01
+        - name: "craft_earth_field_noise_flat_t"
+          value: 5.0e-8
+        - name: "rwheel_ang_vel_noise_factor"
+          value: 0.01
+        - name: "rwheel_ang_vel_noise_flat_rad_s"
+          value: 0.5
 
         # Spacecraft
         - name: "spacecraft_rot_inertia_kgm2"
@@ -135,7 +161,7 @@ launch:
       output: "screen"
       remap:
         - from: "spacecraft"
-          to: "/adcs/spacecraft"
+          to: "/adcs/truth/spacecraft"
         - from: "planet"
           to: "/adcs/planet"
       param:
