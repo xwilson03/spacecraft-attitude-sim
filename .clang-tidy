@@ -1,0 +1,12 @@
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-*,
+  clang-analyzer-*,
+  readability-*,
+  performance-*,
+  modernize-*,
+  misc-include-cleaner,
+  -modernize-use-trailing-return-type,
+# WarningsAsErrors: '*'
+HeaderFilterRegex: '.*/src/.*'
