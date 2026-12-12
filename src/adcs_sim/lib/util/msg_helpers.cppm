@@ -14,73 +14,49 @@ import adcs.ReactionWheel;
 import adcs.Rigidbody;
 import adcs.Transform;
 
-using Eigen::Quaternionf;
-using Eigen::Vector3f;
 using adcs::Magnetorquer;
 using adcs::ReactionWheel;
 using adcs::Rigidbody;
 using adcs::Transform;
-
+using Eigen::Quaternionf;
+using Eigen::Vector3f;
 
 export namespace adcs {
 
-void toMsg (
-    const Vector3f& in,
-    geometry_msgs::msg::Vector3& out
-) {
+void toMsg (const Vector3f& in, geometry_msgs::msg::Vector3& out) {
     out.x = in.x();
     out.y = in.y();
     out.z = in.z();
 }
 
-void toMsg (
-    const Quaternionf& in,
-    geometry_msgs::msg::Quaternion& out
-) {
+void toMsg (const Quaternionf& in, geometry_msgs::msg::Quaternion& out) {
     out.w = in.w();
     out.x = in.x();
     out.y = in.y();
     out.z = in.z();
 }
 
-void toMsg (
-    const Magnetorquer& in,
-    adcs_msgs::msg::Magnetorquer& out
-) {
+void toMsg (const Magnetorquer& in, adcs_msgs::msg::Magnetorquer& out) {
     out.voltage = in.voltage();
     out.current = in.current();
 }
 
-void toMsg (
-    const Transform& in,
-    adcs_msgs::msg::Transform& out
-) {
+void toMsg (const Transform& in, adcs_msgs::msg::Transform& out) {
     toMsg(in.position(), out.position);
     toMsg(in.rotation(), out.rotation);
-    toMsg(in.scale(),    out.scale);
+    toMsg(in.scale(), out.scale);
 }
 
-void toMsg (
-    const Rigidbody& in,
-    adcs_msgs::msg::Rigidbody& out
-) {
+void toMsg (const Rigidbody& in, adcs_msgs::msg::Rigidbody& out) {
     toMsg(static_cast<const Transform&>(in), out.transform);
-    toMsg(in.angularVelocity(),              out.angular_velocity);
+    toMsg(in.angularVelocity(), out.angular_velocity);
 }
 
-void toMsg (
-    const ReactionWheel& in,
-    adcs_msgs::msg::ReactionWheel& out
-) {
+void toMsg (const ReactionWheel& in, adcs_msgs::msg::ReactionWheel& out) {
     out.angular_velocity = in.rigidbody().angularVelocity()(in.axis());
     out.voltage          = in.actuator().voltage();
 }
 
-void toMsg (
-    const Vector3f& in,
-    sensor_msgs::msg::MagneticField& out
-) {
-    toMsg(in, out.magnetic_field);
-}
+void toMsg (const Vector3f& in, sensor_msgs::msg::MagneticField& out) { toMsg(in, out.magnetic_field); }
 
 } // namespace adcs

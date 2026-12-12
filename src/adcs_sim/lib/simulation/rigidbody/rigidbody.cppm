@@ -4,51 +4,44 @@ export module adcs.Rigidbody;
 
 import adcs.Transform;
 
+using adcs::Transform;
 using Eigen::AngleAxisf;
 using Eigen::Quaternionf;
 using Eigen::Vector3f;
-using adcs::Transform;
-
 
 export namespace adcs {
 
 class Rigidbody : public Transform {
 
 protected:
-
-    Vector3f mAngularVelocity   = Vector3f::Zero();
-    Vector3f mTorque            = Vector3f::Zero();
+    Vector3f mAngularVelocity = Vector3f::Zero();
+    Vector3f mTorque          = Vector3f::Zero();
     Vector3f mRotationalInertia;
 
 private:
-
-    Vector3f computeAngularAcceleration(const Vector3f& initialVelocity, const Vector3f& internalMomentum) const {
+    Vector3f computeAngularAcceleration (const Vector3f& initialVelocity, const Vector3f& internalMomentum) const {
         const Vector3f L = initialVelocity.cwiseProduct(mRotationalInertia) + internalMomentum;
         return (mTorque - initialVelocity.cross(L)).cwiseQuotient(mRotationalInertia);
     }
 
 public:
-
-    Rigidbody()
+    Rigidbody ()
     : Transform()
     , mRotationalInertia(
-        mScale.y() * mScale.y() + mScale.z() * mScale.z(),
-        mScale.x() * mScale.x() + mScale.z() * mScale.z(),
-        mScale.x() * mScale.x() + mScale.y() * mScale.y()
-    )
-    {};
+          mScale.y() * mScale.y() + mScale.z() * mScale.z(),
+          mScale.x() * mScale.x() + mScale.z() * mScale.z(),
+          mScale.x() * mScale.x() + mScale.y() * mScale.y()
+      ) {};
 
-    const auto& angularVelocity   () const { return mAngularVelocity;   }
-    const auto& torque            () const { return mTorque;            }
+    const auto& angularVelocity () const { return mAngularVelocity; }
+    const auto& torque () const { return mTorque; }
     const auto& rotationalInertia () const { return mRotationalInertia; }
-    const auto  angularMomentum   () const {
-        return Vector3f(mAngularVelocity.cwiseProduct(mRotationalInertia));
-    }
+    const auto  angularMomentum () const { return Vector3f(mAngularVelocity.cwiseProduct(mRotationalInertia)); }
 
-    void setAngularVelocity   (const auto& aAngularVelocity)   { mAngularVelocity = aAngularVelocity;     }
-    void setTorque            (const auto& aTorque)            { mTorque = aTorque;                       }
+    void setAngularVelocity (const auto& aAngularVelocity) { mAngularVelocity = aAngularVelocity; }
+    void setTorque (const auto& aTorque) { mTorque = aTorque; }
     void setRotationalInertia (const auto& aRotationalInertia) { mRotationalInertia = aRotationalInertia; }
-    void setAngularMomentum   (const auto& aAngularMomentum) {
+    void setAngularMomentum (const auto& aAngularMomentum) {
         mAngularVelocity = aAngularMomentum.cwiseQuotient(mRotationalInertia);
     }
 
@@ -74,12 +67,14 @@ public:
     }
 
     friend std::ostream& operator<< (std::ostream& ostream, const Rigidbody& instance) {
+        // clang-format off
         return ostream
             << static_cast<const Transform&>(instance)
             << "Angular Velocity: " << instance.angularVelocity() << "\n"
             << "Torque: " << instance.torque() << "\n"
             << "Rotational Inertia: " << instance.rotationalInertia() << "\n";
+        // clang-format on
     }
 };
 
-} // export namespace adcs
+} // namespace adcs

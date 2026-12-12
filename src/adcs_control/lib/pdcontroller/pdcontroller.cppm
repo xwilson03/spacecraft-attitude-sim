@@ -3,7 +3,6 @@ module;
 #include <iostream>
 export module adcs.PDController;
 
-
 export namespace adcs {
 
 template <typename T>
@@ -23,7 +22,7 @@ concept Controllable = ZeroInitializable<T> && requires(T t, float f) {
 };
 
 template <ZeroInitializable T>
-constexpr T Initializer() noexcept {
+constexpr T Initializer () noexcept {
     if constexpr (HasZeroFunc<T>) return T::Zero();
     else return T {};
 };
@@ -39,46 +38,40 @@ class PDController {
     T mLastError = Initializer<T>();
 
 public:
-
-    auto        kP        () const { return mKP; }
-    auto        kD        () const { return mKD; }
+    auto        kP () const { return mKP; }
+    auto        kD () const { return mKD; }
     const auto& lastError () const { return mLastError; }
 
     void setKP (const auto aKP) { mKP = aKP; }
     void setKD (const auto aKD) { mKD = aKD; }
 
-    T computeEffort(
-        const T& current,
-        const T& goal,
-        const float deltaTime
-    ) {
+    T computeEffort (const T& current, const T& goal, const float deltaTime) {
         if (deltaTime == 0.0f) return current * 0.0f;
 
-        const auto& error = goal - current;
+        const auto& error      = goal - current;
         const auto& deltaError = error - mLastError;
-        mLastError = error;
+        mLastError             = error;
 
         return mKP * error + mKD * (deltaError / deltaTime);
     }
 
-    T computeEffort(
-        const T& error,
-        const float deltaTime
-    ) {
+    T computeEffort (const T& error, const float deltaTime) {
         if (deltaTime == 0.0f) return error * 0.0f;
 
         const auto& deltaError = error - mLastError;
-        mLastError = error;
+        mLastError             = error;
 
         return mKP * error + mKD * (deltaError / deltaTime);
     }
 
     friend std::ostream& operator<< (std::ostream& ostream, const PDController& instance) {
+        // clang-format off
         return ostream
             << "kP: " << instance.kP() << "\n"
             << "kD: " << instance.kD() << "\n"
             << "lastError: " << instance.lastError() << "\n";
+        // clang-format on
     }
 };
 
-} // export namespace adcs
+} // namespace adcs

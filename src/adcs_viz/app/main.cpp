@@ -11,42 +11,42 @@
 
 import adcs.GLSimWidget;
 
+using adcs::GLSimWidget;
+using adcs::Scene;
 using Eigen::Matrix3f;
 using Eigen::Quaternionf;
 using Eigen::Vector3f;
-using adcs::GLSimWidget;
-using adcs::Scene;
 using rcl_interfaces::msg::SetParametersResult;
-using rclcpp::executors::MultiThreadedExecutor;
 using rclcpp::Node;
 using rclcpp::Parameter;
 using rclcpp::ParameterCallbackHandle;
 using rclcpp::ParameterEventHandler;
 using rclcpp::Subscription;
+using rclcpp::executors::MultiThreadedExecutor;
 using rclcpp::node_interfaces::OnSetParametersCallbackHandle;
 
+using ParamCallback = std::function<void(const Parameter&)>;
 
 class VizNode : public Node {
 
     Scene& mScene;
 
-    OnSetParametersCallbackHandle::SharedPtr mParamValidatorHandle;
-    ParameterEventHandler mParamSub;
+    OnSetParametersCallbackHandle::SharedPtr        mParamValidatorHandle;
+    ParameterEventHandler                           mParamSub;
     std::vector<ParameterCallbackHandle::SharedPtr> mParamHandles;
 
     Subscription<adcs_msgs::msg::Rigidbody>::SharedPtr mSpacecraftSub;
     Subscription<adcs_msgs::msg::Rigidbody>::SharedPtr mPlanetSub;
 
-    Vector3f    mCameraOffset = Vector3f::Zero();
-    Vector3f    mOrbitNormal = Vector3f::UnitY();
+    Vector3f mCameraOffset = Vector3f::Zero();
+    Vector3f mOrbitNormal  = Vector3f::UnitY();
 
     void updateCamera () {
 
         // Assume sim's start direction if planet/craft haven't moved
         const Vector3f planetToCraft = mScene.spacecraft.position - mScene.planet.position;
-        const Vector3f radial = planetToCraft.squaredNorm() > 0.0f
-            ? planetToCraft.normalized()
-            : mOrbitNormal.unitOrthogonal();
+        const Vector3f radial =
+            planetToCraft.squaredNorm() > 0.0f ? planetToCraft.normalized() : mOrbitNormal.unitOrthogonal();
 
         Matrix3f orbitalFrameBasis;
         orbitalFrameBasis << radial, mOrbitNormal, radial.cross(mOrbitNormal);
@@ -54,20 +54,19 @@ class VizNode : public Node {
 
         // Look at craft, use orbit normal as up
         const Vector3f cameraPosition = orbitalFrameToScene * mCameraOffset;
-        const Vector3f cameraBack = cameraPosition.normalized();
-        const Vector3f cameraRight = mOrbitNormal.cross(cameraBack).normalized();
-        const Vector3f cameraUp = cameraBack.cross(cameraRight);
-        Matrix3f cameraBasis;
+        const Vector3f cameraBack     = cameraPosition.normalized();
+        const Vector3f cameraRight    = mOrbitNormal.cross(cameraBack).normalized();
+        const Vector3f cameraUp       = cameraBack.cross(cameraRight);
+        Matrix3f       cameraBasis;
         cameraBasis << cameraRight, cameraUp, cameraBack;
 
         mScene.camera.position = cameraPosition;
         mScene.camera.rotation = Quaternionf(cameraBasis);
     }
 
-
     void updateSpacecraft (const adcs_msgs::msg::Rigidbody& msg) {
-    
-        const std::scoped_lock lock (mScene.mutex);
+
+        const std::scoped_lock lock(mScene.mutex);
 
         const auto& pos = msg.transform.position;
         mScene.spacecraft.position << pos.x, pos.y, pos.z;
@@ -80,7 +79,7 @@ class VizNode : public Node {
 
     void updatePlanet (const adcs_msgs::msg::Rigidbody& msg) {
 
-        const std::scoped_lock lock (mScene.mutex);
+        const std::scoped_lock lock(mScene.mutex);
 
         const auto& pos = msg.transform.position;
         mScene.planet.position << pos.x, pos.y, pos.z;
@@ -93,23 +92,23 @@ class VizNode : public Node {
     }
 
 public:
-
-    VizNode(
-        Scene& aScene
-    )
+    VizNode (Scene& aScene)
     : Node("viz_node")
     , mScene(aScene)
     , mParamSub(this)
-    , mSpacecraftSub(create_subscription<adcs_msgs::msg::Rigidbody>(
-        "spacecraft", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updateSpacecraft(msg); }
-    ))
-    , mPlanetSub(create_subscription<adcs_msgs::msg::Rigidbody>(
-        "planet", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
-    ))
-    {
+    , mSpacecraftSub(
+          create_subscription<adcs_msgs::msg::Rigidbody>(
+              "spacecraft", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updateSpacecraft(msg); }
+          )
+      )
+    , mPlanetSub(
+          create_subscription<adcs_msgs::msg::Rigidbody>(
+              "planet", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
+          )
+      ) {
         // Set up parameter validation
 
-        const auto validateParams = [](const std::vector<Parameter>& params) {
+        const auto validateParams = [] (const std::vector<Parameter>& params) {
             SetParametersResult result;
             result.successful = true;
 
@@ -117,13 +116,10 @@ public:
                 const auto param_name = param.get_name();
 
                 // 3-float arrays
-                if (
-                    param_name == "orbit_normal" ||
-                    param_name == "camera_offset_m"
-                ) {
+                if (param_name == "orbit_normal" || param_name == "camera_offset_m") {
                     if (param.as_double_array().size() != 3) {
                         result.successful = false;
-                        result.reason = std::format("{} must contain exactly 3 elements", param_name);
+                        result.reason     = std::format("{} must contain exactly 3 elements", param_name);
                         return result;
                     }
                 }
@@ -134,36 +130,30 @@ public:
 
         mParamValidatorHandle = this->add_on_set_parameters_callback(validateParams);
 
-
         // Declare parameters
 
         this->declare_parameter("orbit_normal", rclcpp::PARAMETER_DOUBLE_ARRAY);
         this->declare_parameter("camera_offset_m", rclcpp::PARAMETER_DOUBLE_ARRAY);
 
-
         // Parameter callbacks
 
-        const auto onOrbitNormal = [this](const Parameter& param) {
-            const std::scoped_lock lock (mScene.mutex);
-            const auto normal = param.as_double_array();
-            mOrbitNormal = Vector3f(normal[0], normal[1], normal[2]).normalized();
+        const auto onOrbitNormal = [this] (const Parameter& param) {
+            const std::scoped_lock lock(mScene.mutex);
+            const auto             normal = param.as_double_array();
+            mOrbitNormal                  = Vector3f(normal[0], normal[1], normal[2]).normalized();
         };
 
-        const auto onCameraOffsetM = [this](const Parameter& param) {
-            const std::scoped_lock lock (mScene.mutex);
-            const auto offset = param.as_double_array();
-            mCameraOffset = Vector3f(offset[0], offset[1], offset[2]);
+        const auto onCameraOffsetM = [this] (const Parameter& param) {
+            const std::scoped_lock lock(mScene.mutex);
+            const auto             offset = param.as_double_array();
+            mCameraOffset                 = Vector3f(offset[0], offset[1], offset[2]);
         };
-
 
         // Apply parameters, subscribe to updates
 
-        const std::vector<std::pair<
-            std::string,
-            std::function<void(const Parameter&)>
-        >> paramCallbacks {
-            { "orbit_normal",    onOrbitNormal },
-            { "camera_offset_m", onCameraOffsetM }
+        const std::vector<std::pair<std::string, ParamCallback>> paramCallbacks {
+            { "orbit_normal", onOrbitNormal },
+            { "camera_offset_m", onCameraOffsetM },
         };
 
         for (const auto& [name, callback] : paramCallbacks) {
@@ -171,10 +161,9 @@ public:
             mParamHandles.push_back(mParamSub.add_parameter_callback(name, callback));
         }
 
-
         // Non-parameterized initialization
 
-        const std::scoped_lock lock (mScene.mutex);
+        const std::scoped_lock lock(mScene.mutex);
 
         mScene.planet.position = Vector3f::Zero();
         mScene.planet.rotation = Quaternionf::Identity();
@@ -186,8 +175,7 @@ public:
     }
 };
 
-
-int main(int argc, char* argv[]) {
+int main (int argc, char* argv[]) {
 
     // Data
     Scene scene;
@@ -198,19 +186,19 @@ int main(int argc, char* argv[]) {
     MultiThreadedExecutor executor;
 
     auto node = std::make_shared<VizNode>(scene);
-    executor.add_node(node); 
-    std::jthread spin_thread([&executor]() { executor.spin(); });
+    executor.add_node(node);
+    std::jthread spin_thread([&executor] () { executor.spin(); });
 
     // Qt
 
-    QApplication app (argc, argv);
-    rclcpp::on_shutdown([&]() { app.quit(); });
+    QApplication app(argc, argv);
+    rclcpp::on_shutdown([&] () { app.quit(); });
 
-    GLSimWidget window (scene);
+    GLSimWidget window(scene);
     window.show();
 
     QTimer display;
-    QObject::connect(&display, &QTimer::timeout, [&]() { window.update(); });
+    QObject::connect(&display, &QTimer::timeout, [&] () { window.update(); });
     display.start(static_cast<int>(1.0f / 120.0f * 1000.0f));
 
     // Event Loop
