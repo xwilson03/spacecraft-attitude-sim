@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -eux
+
+scripts/format.sh --check

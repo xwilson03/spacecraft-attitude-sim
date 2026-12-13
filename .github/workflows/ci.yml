@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          sudo apt update
+          sudo apt install -y clang-format-20
+      - name: Check formatting
+        run: scripts/format.sh --check
+
+  build:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          apt update
+          apt install -y \
+            clang-18 clang-tidy-18 ninja-build mold \
+            python3-colcon-common-extensions python3-pip
+          pip install --break-system-packages cmake
+          rosdep update
+          rosdep install --from-paths src --ignore-src -y -r
+      - name: Build
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build
+      - name: clang-tidy
+        shell: bash
+        run: scripts/tidy.sh
