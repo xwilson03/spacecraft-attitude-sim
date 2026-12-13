@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.29)
 project(adcs_msgs)
 
+find_package(adcs_cmake REQUIRED)
+
 find_package(ament_cmake REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 

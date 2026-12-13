@@ -7,3 +7,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_SCAN_FOR_MODULES ON)
 
 include(GNUInstallDirs)
+
+include(CTest)
+include(GoogleTest)

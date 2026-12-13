@@ -36,6 +36,12 @@ jobs:
         run: |
           source /opt/ros/jazzy/setup.bash
           colcon build
+      - name: Test
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon test
+          colcon test-result --verbose
       - name: clang-tidy
         shell: bash
         run: scripts/tidy.sh
