@@ -10,4 +10,4 @@ for PKG in adcs_control adcs_sim adcs_viz; do
     popd
 done
 
-[[ -v FAILED ]] && exit -1
+[[ ! -v FAILED ]] || exit -1
