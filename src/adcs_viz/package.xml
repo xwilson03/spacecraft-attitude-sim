@@ -10,6 +10,7 @@
   <depend> adcs_msgs </depend>
   <depend> assimp </depend>
   <depend> eigen </depend>
+  <depend> opengl </depend>
   <depend> qt6-base-dev </depend>
   <depend> rclcpp </depend>
 
