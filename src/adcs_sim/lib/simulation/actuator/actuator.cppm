@@ -17,9 +17,25 @@ class Actuator {
     // State
     float mVoltage = 0.0f;
 
-    float computeImpulse (
-        const float startSpeed, const float inertia, const float deltaTime, const float timeConstant
-    ) const {
+public:
+    [[nodiscard]] auto maxVoltage () const { return mMaxVoltage; }
+    [[nodiscard]] auto maxCurrent () const { return mMaxCurrent; }
+    [[nodiscard]] auto resistance () const { return mResistance; }
+    [[nodiscard]] auto motorConstant () const { return mMotorConstant; }
+    [[nodiscard]] auto voltage () const { return mVoltage; }
+
+    void setMaxVoltage (const auto maxVoltage) { mMaxVoltage = maxVoltage; }
+    void setMaxCurrent (const auto maxCurrent) { mMaxCurrent = maxCurrent; }
+    void setResistance (const auto resistance) { mResistance = resistance; }
+    void setMotorConstant (const auto motorConstant) { mMotorConstant = motorConstant; }
+
+    void setVoltage (const auto voltage) { mVoltage = std::clamp(voltage, -mMaxVoltage, mMaxVoltage); }
+
+    // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+    [[nodiscard]] float step (const float deltaTime, const float startSpeed, const float inertia) const {
+        if (deltaTime == 0.0f) return 0.0f;
+
+        const float timeConstant = (mResistance * inertia) / (mMotorConstant * mMotorConstant);
 
         const auto targetSpeed     = mVoltage / mMotorConstant;
         const auto maxTorque       = mMotorConstant * mMaxCurrent;
@@ -31,27 +47,6 @@ class Actuator {
         );
 
         return acceleration * inertia;
-    }
-
-public:
-    auto maxVoltage () const { return mMaxVoltage; }
-    auto maxCurrent () const { return mMaxCurrent; }
-    auto resistance () const { return mResistance; }
-    auto motorConstant () const { return mMotorConstant; }
-    auto voltage () const { return mVoltage; }
-
-    void setMaxVoltage (const auto maxVoltage) { mMaxVoltage = maxVoltage; }
-    void setMaxCurrent (const auto maxCurrent) { mMaxCurrent = maxCurrent; }
-    void setResistance (const auto resistance) { mResistance = resistance; }
-    void setMotorConstant (const auto motorConstant) { mMotorConstant = motorConstant; }
-
-    void setVoltage (const auto voltage) { mVoltage = std::clamp(voltage, -mMaxVoltage, mMaxVoltage); }
-
-    float step (const float deltaTime, const float startSpeed, const float inertia) {
-        if (deltaTime == 0.0f) return 0.0f;
-
-        const float timeConstant = (mResistance * inertia) / (mMotorConstant * mMotorConstant);
-        return computeImpulse(startSpeed, inertia, deltaTime, timeConstant);
     }
 
     friend std::ostream& operator<< (std::ostream& ostream, const Actuator& instance) {

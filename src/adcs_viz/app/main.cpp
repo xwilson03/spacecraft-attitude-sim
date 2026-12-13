@@ -1,21 +1,35 @@
 #include "adcs_msgs/msg/rigidbody.hpp"
-#include "rclcpp/rclcpp.hpp"
-#include <QApplication>
-#include <QTimer>
+#include <cstdlib>
+#include <exception>
 #include <format>
 #include <functional>
+#include <iostream>
+#include <memory>
 #include <mutex>
+#include <qapplication.h>
+#include <qobject.h>
+#include <qtimer.h>
+#include <rcl_interfaces/msg/set_parameters_result.hpp>
+#include <rclcpp/executors/multi_threaded_executor.hpp>
+#include <rclcpp/node.hpp>
+#include <rclcpp/node_interfaces/node_parameters_interface.hpp>
+#include <rclcpp/parameter.hpp>
+#include <rclcpp/parameter_event_handler.hpp>
+#include <rclcpp/parameter_value.hpp>
 #include <rclcpp/utilities.hpp>
 #include <thread>
+#include <utility>
 #include <vector>
 
 import adcs.GLSimWidget;
 
+// NOLINTBEGIN(misc-include-cleaner)
 using adcs::GLSimWidget;
 using adcs::Scene;
 using Eigen::Matrix3f;
 using Eigen::Quaternionf;
 using Eigen::Vector3f;
+// NOLINTEND(misc-include-cleaner)
 using rcl_interfaces::msg::SetParametersResult;
 using rclcpp::Node;
 using rclcpp::Parameter;
@@ -24,6 +38,10 @@ using rclcpp::ParameterEventHandler;
 using rclcpp::Subscription;
 using rclcpp::executors::MultiThreadedExecutor;
 using rclcpp::node_interfaces::OnSetParametersCallbackHandle;
+
+constexpr int   kQosDepth      = 10;
+constexpr float kDisplayRateHz = 120.0f;
+constexpr float kMsPerSecond   = 1000.0f;
 
 using ParamCallback = std::function<void(const Parameter&)>;
 
@@ -69,10 +87,11 @@ class VizNode : public Node {
         const std::scoped_lock lock(mScene.mutex);
 
         const auto& pos = msg.transform.position;
-        mScene.spacecraft.position << pos.x, pos.y, pos.z;
+        mScene.spacecraft.position << static_cast<float>(pos.x), static_cast<float>(pos.y), static_cast<float>(pos.z);
 
         const auto& rot = msg.transform.rotation;
-        mScene.spacecraft.rotation.coeffs() << rot.x, rot.y, rot.z, rot.w;
+        mScene.spacecraft.rotation.coeffs() << static_cast<float>(rot.x), static_cast<float>(rot.y),
+            static_cast<float>(rot.z), static_cast<float>(rot.w);
 
         updateCamera();
     }
@@ -82,13 +101,14 @@ class VizNode : public Node {
         const std::scoped_lock lock(mScene.mutex);
 
         const auto& pos = msg.transform.position;
-        mScene.planet.position << pos.x, pos.y, pos.z;
+        mScene.planet.position << static_cast<float>(pos.x), static_cast<float>(pos.y), static_cast<float>(pos.z);
 
         const auto& rot = msg.transform.rotation;
-        mScene.planet.rotation.coeffs() << rot.x, rot.y, rot.z, rot.w;
+        mScene.planet.rotation.coeffs() << static_cast<float>(rot.x), static_cast<float>(rot.y),
+            static_cast<float>(rot.z), static_cast<float>(rot.w);
 
         const auto& scale = msg.transform.scale;
-        mScene.planet.scale << scale.x, scale.y, scale.z;
+        mScene.planet.scale << static_cast<float>(scale.x), static_cast<float>(scale.y), static_cast<float>(scale.z);
     }
 
 public:
@@ -98,12 +118,12 @@ public:
     , mParamSub(this)
     , mSpacecraftSub(
           create_subscription<adcs_msgs::msg::Rigidbody>(
-              "spacecraft", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updateSpacecraft(msg); }
+              "spacecraft", kQosDepth, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updateSpacecraft(msg); }
           )
       )
     , mPlanetSub(
           create_subscription<adcs_msgs::msg::Rigidbody>(
-              "planet", 10, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
+              "planet", kQosDepth, [this] (const adcs_msgs::msg::Rigidbody& msg) { this->updatePlanet(msg); }
           )
       ) {
         // Set up parameter validation
@@ -113,7 +133,7 @@ public:
             result.successful = true;
 
             for (const auto& param : params) {
-                const auto param_name = param.get_name();
+                const auto& param_name = param.get_name();
 
                 // 3-float arrays
                 if (param_name == "orbit_normal" || param_name == "camera_offset_m") {
@@ -139,14 +159,17 @@ public:
 
         const auto onOrbitNormal = [this] (const Parameter& param) {
             const std::scoped_lock lock(mScene.mutex);
-            const auto             normal = param.as_double_array();
-            mOrbitNormal                  = Vector3f(normal[0], normal[1], normal[2]).normalized();
+            const auto&            normal = param.as_double_array();
+            mOrbitNormal =
+                Vector3f(static_cast<float>(normal[0]), static_cast<float>(normal[1]), static_cast<float>(normal[2]))
+                    .normalized();
         };
 
         const auto onCameraOffsetM = [this] (const Parameter& param) {
             const std::scoped_lock lock(mScene.mutex);
-            const auto             offset = param.as_double_array();
-            mCameraOffset                 = Vector3f(offset[0], offset[1], offset[2]);
+            const auto&            offset = param.as_double_array();
+            mCameraOffset =
+                Vector3f(static_cast<float>(offset[0]), static_cast<float>(offset[1]), static_cast<float>(offset[2]));
         };
 
         // Apply parameters, subscribe to updates
@@ -176,34 +199,40 @@ public:
 };
 
 int main (int argc, char* argv[]) {
+    try {
+        // Data
+        Scene scene;
 
-    // Data
-    Scene scene;
+        // ROS2
 
-    // ROS2
+        rclcpp::init(argc, argv);
+        MultiThreadedExecutor executor;
 
-    rclcpp::init(argc, argv);
-    MultiThreadedExecutor executor;
+        auto node = std::make_shared<VizNode>(scene);
+        executor.add_node(node);
+        std::jthread spin_thread([&executor] () { executor.spin(); });
 
-    auto node = std::make_shared<VizNode>(scene);
-    executor.add_node(node);
-    std::jthread spin_thread([&executor] () { executor.spin(); });
+        // Qt
 
-    // Qt
+        QApplication app(argc, argv);
+        rclcpp::on_shutdown([&] () { QApplication::quit(); });
 
-    QApplication app(argc, argv);
-    rclcpp::on_shutdown([&] () { app.quit(); });
+        GLSimWidget window(scene);
+        window.show();
 
-    GLSimWidget window(scene);
-    window.show();
+        QTimer display;
+        QObject::connect(&display, &QTimer::timeout, [&] () { window.update(); });
+        display.start(static_cast<int>(kMsPerSecond / kDisplayRateHz));
 
-    QTimer display;
-    QObject::connect(&display, &QTimer::timeout, [&] () { window.update(); });
-    display.start(static_cast<int>(1.0f / 120.0f * 1000.0f));
-
-    // Event Loop
-    int status = app.exec();
-    executor.cancel();
-    rclcpp::shutdown();
-    return status;
+        // Event Loop
+        int status = QApplication::exec();
+        executor.cancel();
+        rclcpp::shutdown();
+        return status;
+    } catch (const std::exception& e) {
+        std::cerr << "adcs_viz: " << e.what() << '\n';
+    } catch (...) {
+        std::cerr << "adcs_viz: unknown exception\n";
+    }
+    return EXIT_FAILURE;
 }

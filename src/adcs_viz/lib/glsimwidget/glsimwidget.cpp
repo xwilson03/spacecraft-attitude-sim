@@ -1,29 +1,54 @@
 #include "glsimwidget.hpp"
 
 #include <Eigen/Dense>
+#include <GL/gl.h>
 #include <QOpenGLBuffer>
 #include <QOpenGLContext>
-#include <QOpenGLShaderProgram>
 #include <QOpenGLVertexArrayObject>
-#include <QOpenGLWidget>
-#include <QVector3D>
 #include <assimp/Importer.hpp>
+#include <assimp/color4.h>
+#include <assimp/material.h>
+#include <assimp/mesh.h>
 #include <assimp/postprocess.h>
 #include <assimp/scene.h>
+#include <assimp/vector3.h>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <iostream>
 #include <limits>
+#include <mutex>
+#include <qopenglext.h>
+#include <qopenglshaderprogram.h>
+#include <qvectornd.h>
 #include <random>
 #include <source_location>
+#include <span>
+#include <vector>
 
+// NOLINTBEGIN(misc-include-cleaner)
 using Eigen::Affine3f;
 using Eigen::Matrix4f;
 using Eigen::Vector3f;
+// NOLINTEND(misc-include-cleaner)
+
+namespace {
+
+constexpr float    kAtmoScale        = 1.05f;
+constexpr int      kWindowWidth      = 800;
+constexpr int      kWindowHeight     = 600;
+constexpr size_t   kVerticesPerQuad  = 6;
+constexpr unsigned kSphereResolution = 128;
+constexpr size_t   kStarCount        = 3000;
+constexpr unsigned kStarSeed         = 0;
+
+} // namespace
 
 namespace adcs {
 
-TexVertex GLSimWidget::createSphereVertex (const float phi, const float theta) {
+TexVertex GLSimWidget::createSphereVertex (const float phi, const float theta) const {
     const float x = std::sin(theta) * std::cos(phi);
     const float y = std::cos(theta);
     const float z = std::sin(theta) * std::sin(phi);
@@ -31,25 +56,25 @@ TexVertex GLSimWidget::createSphereVertex (const float phi, const float theta) {
     return {
         x, y, z,
         x, y, z,
-        phi / (2.0f * pi),
+        phi / (2 * pi),
         theta / pi
     };
     // clang-format on
 }
 
 std::vector<TexVertex> GLSimWidget::createSphereVertices (const unsigned resolution) {
-    const float deltaPhi   = 2 * pi / resolution;
-    const float deltaTheta = pi / resolution;
+    const float deltaPhi   = 2 * pi / static_cast<float>(resolution);
+    const float deltaTheta = pi / static_cast<float>(resolution);
 
     std::vector<TexVertex> vertices;
-    vertices.reserve(resolution * resolution * 6);
+    vertices.reserve(static_cast<size_t>(resolution) * resolution * kVerticesPerQuad);
     for (unsigned x = 0; x < resolution; x++) {
         for (unsigned y = 0; y < resolution; y++) {
 
-            const float phi1   = deltaPhi * x;
-            const float phi2   = deltaPhi * (x + 1);
-            const float theta1 = deltaTheta * y;
-            const float theta2 = deltaTheta * (y + 1);
+            const float phi1   = deltaPhi * static_cast<float>(x);
+            const float phi2   = deltaPhi * static_cast<float>(x + 1);
+            const float theta1 = deltaTheta * static_cast<float>(y);
+            const float theta2 = deltaTheta * static_cast<float>(y + 1);
 
             const auto a = createSphereVertex(phi1, theta1);
             const auto b = createSphereVertex(phi1, theta2);
@@ -70,19 +95,19 @@ SimpleVertex GLSimWidget::createSimpleSphereVertex (const float phi, const float
     return { x, y, z };
 }
 
-std::vector<SimpleVertex> GLSimWidget::createSimpleSphereVertices (const unsigned resolution) {
-    const float deltaPhi   = 2 * pi / resolution;
-    const float deltaTheta = pi / resolution;
+std::vector<SimpleVertex> GLSimWidget::createSimpleSphereVertices (const unsigned resolution) const {
+    const float deltaPhi   = 2 * pi / static_cast<float>(resolution);
+    const float deltaTheta = pi / static_cast<float>(resolution);
 
     std::vector<SimpleVertex> vertices;
-    vertices.reserve(resolution * resolution * 6);
+    vertices.reserve(static_cast<size_t>(resolution) * resolution * kVerticesPerQuad);
     for (unsigned x = 0; x < resolution; x++) {
         for (unsigned y = 0; y < resolution; y++) {
 
-            const float phi1   = deltaPhi * x;
-            const float phi2   = deltaPhi * (x + 1);
-            const float theta1 = deltaTheta * y;
-            const float theta2 = deltaTheta * (y + 1);
+            const float phi1   = deltaPhi * static_cast<float>(x);
+            const float phi2   = deltaPhi * static_cast<float>(x + 1);
+            const float theta1 = deltaTheta * static_cast<float>(y);
+            const float theta2 = deltaTheta * static_cast<float>(y + 1);
 
             const auto a = createSimpleSphereVertex(phi1, theta1);
             const auto b = createSimpleSphereVertex(phi1, theta2);
@@ -96,13 +121,13 @@ std::vector<SimpleVertex> GLSimWidget::createSimpleSphereVertices (const unsigne
     return vertices;
 }
 
-std::vector<Star> GLSimWidget::createStars (const unsigned count, const unsigned seed) {
-    std::mt19937                          generator(seed);
+std::vector<Star> GLSimWidget::createStars (const size_t count) const {
+    std::mt19937                          generator(kStarSeed);
     std::uniform_real_distribution<float> distribution(0.0f, 1.0f);
 
     std::vector<Star> stars;
     stars.reserve(count);
-    for (unsigned i = 0; i < count; i++) {
+    for (size_t i = 0; i < count; i++) {
 
         const float phi   = 2 * pi * distribution(generator);
         const float theta = 2 * pi * distribution(generator);
@@ -138,20 +163,20 @@ void GLSimWidget::initializeGL () {
 
         mCraftVBO.create();
         mCraftVBO.bind();
-        mCraftVBO.allocate(mCraftVertices.data(), mCraftVertices.size() * sizeof(Vertex));
+        mCraftVBO.allocate(mCraftVertices.data(), static_cast<int>(mCraftVertices.size() * sizeof(Vertex)));
 
         // Compile shaders
         if (!mCraftProgram.addShaderFromSourceFile(QOpenGLShader::Vertex, mCraftVertPath.string().c_str())) {
             const std::string log = mCraftProgram.log().toStdString();
-            std::cerr << "Craft vertex shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Craft vertex shader compilation failed. What: " << log << '\n';
         }
         if (!mCraftProgram.addShaderFromSourceFile(QOpenGLShader::Fragment, mCraftFragPath.string().c_str())) {
             const std::string log = mCraftProgram.log().toStdString();
-            std::cerr << "Craft fragment shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Craft fragment shader compilation failed. What: " << log << '\n';
         }
         if (!mCraftProgram.link()) {
             const std::string log = mCraftProgram.log().toStdString();
-            std::cerr << "Craft shader program linking failed. What: " << log << std::endl;
+            std::cerr << "Craft shader program linking failed. What: " << log << '\n';
         }
 
         mCraftProgram.enableAttributeArray(0);
@@ -169,20 +194,20 @@ void GLSimWidget::initializeGL () {
 
         mPlanetVBO.create();
         mPlanetVBO.bind();
-        mPlanetVBO.allocate(mPlanetVertices.data(), mPlanetVertices.size() * sizeof(TexVertex));
+        mPlanetVBO.allocate(mPlanetVertices.data(), static_cast<int>(mPlanetVertices.size() * sizeof(TexVertex)));
 
         // Compile shaders
         if (!mPlanetProgram.addShaderFromSourceFile(QOpenGLShader::Vertex, mPlanetVertPath.string().c_str())) {
             const std::string log = mPlanetProgram.log().toStdString();
-            std::cerr << "Planet vertex shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Planet vertex shader compilation failed. What: " << log << '\n';
         }
         if (!mPlanetProgram.addShaderFromSourceFile(QOpenGLShader::Fragment, mPlanetFragPath.string().c_str())) {
             const std::string log = mPlanetProgram.log().toStdString();
-            std::cerr << "Planet fragment shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Planet fragment shader compilation failed. What: " << log << '\n';
         }
         if (!mPlanetProgram.link()) {
             const std::string log = mPlanetProgram.log().toStdString();
-            std::cerr << "Planet shader program linking failed. What: " << log << std::endl;
+            std::cerr << "Planet shader program linking failed. What: " << log << '\n';
         }
 
         mPlanetProgram.enableAttributeArray(0);
@@ -206,20 +231,20 @@ void GLSimWidget::initializeGL () {
 
         mAtmoVBO.create();
         mAtmoVBO.bind();
-        mAtmoVBO.allocate(mAtmoVertices.data(), mAtmoVertices.size() * sizeof(SimpleVertex));
+        mAtmoVBO.allocate(mAtmoVertices.data(), static_cast<int>(mAtmoVertices.size() * sizeof(SimpleVertex)));
 
         // Compile shaders
         if (!mAtmoProgram.addShaderFromSourceFile(QOpenGLShader::Vertex, mAtmoVertPath.string().c_str())) {
             const std::string log = mAtmoProgram.log().toStdString();
-            std::cerr << "Atmosphere vertex shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Atmosphere vertex shader compilation failed. What: " << log << '\n';
         }
         if (!mAtmoProgram.addShaderFromSourceFile(QOpenGLShader::Fragment, mAtmoFragPath.string().c_str())) {
             const std::string log = mAtmoProgram.log().toStdString();
-            std::cerr << "Atmosphere fragment shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Atmosphere fragment shader compilation failed. What: " << log << '\n';
         }
         if (!mAtmoProgram.link()) {
             const std::string log = mAtmoProgram.log().toStdString();
-            std::cerr << "Atmosphere shader program linking failed. What: " << log << std::endl;
+            std::cerr << "Atmosphere shader program linking failed. What: " << log << '\n';
         }
 
         mAtmoProgram.enableAttributeArray(0);
@@ -233,20 +258,20 @@ void GLSimWidget::initializeGL () {
 
         mStarsVBO.create();
         mStarsVBO.bind();
-        mStarsVBO.allocate(mStars.data(), mStars.size() * sizeof(Star));
+        mStarsVBO.allocate(mStars.data(), static_cast<int>(mStars.size() * sizeof(Star)));
 
         // Compile shaders
         if (!mStarsProgram.addShaderFromSourceFile(QOpenGLShader::Vertex, mStarsVertPath.string().c_str())) {
             const std::string log = mStarsProgram.log().toStdString();
-            std::cerr << "Stars vertex shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Stars vertex shader compilation failed. What: " << log << '\n';
         }
         if (!mStarsProgram.addShaderFromSourceFile(QOpenGLShader::Fragment, mStarsFragPath.string().c_str())) {
             const std::string log = mStarsProgram.log().toStdString();
-            std::cerr << "Stars fragment shader compilation failed. What: " << log << std::endl;
+            std::cerr << "Stars fragment shader compilation failed. What: " << log << '\n';
         }
         if (!mStarsProgram.link()) {
             const std::string log = mStarsProgram.log().toStdString();
-            std::cerr << "Stars shader program linking failed. What: " << log << std::endl;
+            std::cerr << "Stars shader program linking failed. What: " << log << '\n';
         }
 
         mStarsProgram.enableAttributeArray(0);
@@ -289,23 +314,28 @@ void GLSimWidget::paintGL () {
     planetModelMatrix.block<3, 3>(0, 0) = planetPose.rotation.toRotationMatrix() * planetPose.scale.asDiagonal();
     planetModelMatrix.block<3, 1>(0, 3) = planetPose.position;
 
-    Matrix4f              viewMatrix   = Matrix4f::Identity();
+    Matrix4f viewMatrix = Matrix4f::Identity();
+    // NOLINTNEXTLINE(misc-include-cleaner)
     const Eigen::Matrix3f cameraRotInv = cameraPose.rotation.inverse().toRotationMatrix();
     viewMatrix.block<3, 3>(0, 0)       = cameraRotInv;
     viewMatrix.block<3, 1>(0, 3)       = -cameraRotInv * cameraPose.position;
 
     Matrix4f starsModelMatrix = Matrix4f::Identity();
-    starsModelMatrix.block<3, 3>(0, 0) *= 0.5f * mCameraFarPlane;
+    starsModelMatrix.block<3, 3>(0, 0) *= kCameraFarPlane / 2;
     starsModelMatrix.block<3, 1>(0, 3) = cameraPose.position;
 
     Matrix4f atmoScaleMatrix = Matrix4f::Identity();
-    atmoScaleMatrix.block<3, 3>(0, 0) *= 1.05f; // dont scale w component! otherwise it re-normalizes
+    atmoScaleMatrix.block<3, 3>(0, 0) *= kAtmoScale; // dont scale w component! otherwise it re-normalizes
     const Matrix4f atmoModelMatrix = planetModelMatrix * atmoScaleMatrix;
 
-    Eigen::Map<Eigen::Matrix4f>(mCraftMVPMatrix.data())  = mProjectionMatrix * viewMatrix * craftModelMatrix;
+    // NOLINTNEXTLINE(misc-include-cleaner)
+    Eigen::Map<Eigen::Matrix4f>(mCraftMVPMatrix.data()) = mProjectionMatrix * viewMatrix * craftModelMatrix;
+    // NOLINTNEXTLINE(misc-include-cleaner)
     Eigen::Map<Eigen::Matrix4f>(mPlanetMVPMatrix.data()) = mProjectionMatrix * viewMatrix * planetModelMatrix;
-    Eigen::Map<Eigen::Matrix4f>(mStarsMVPMatrix.data())  = mProjectionMatrix * viewMatrix * starsModelMatrix;
-    Eigen::Map<Eigen::Matrix4f>(mAtmoMVPMatrix.data())   = mProjectionMatrix * viewMatrix * atmoModelMatrix;
+    // NOLINTNEXTLINE(misc-include-cleaner)
+    Eigen::Map<Eigen::Matrix4f>(mStarsMVPMatrix.data()) = mProjectionMatrix * viewMatrix * starsModelMatrix;
+    // NOLINTNEXTLINE(misc-include-cleaner)
+    Eigen::Map<Eigen::Matrix4f>(mAtmoMVPMatrix.data()) = mProjectionMatrix * viewMatrix * atmoModelMatrix;
 
     const Vector3f  cameraPosAtmo = Affine3f(atmoModelMatrix).inverse() * cameraPose.position;
     const QVector3D cameraPosAtmoQ(cameraPosAtmo.x(), cameraPosAtmo.y(), cameraPosAtmo.z());
@@ -319,7 +349,7 @@ void GLSimWidget::paintGL () {
         // Bind and render mesh
         glDepthMask(GL_FALSE);
         QOpenGLVertexArrayObject::Binder vaoBinder(&mStarsVAO);
-        glDrawArrays(GL_POINTS, 0, mStars.size());
+        glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(mStars.size()));
         glDepthMask(GL_TRUE);
 
         mStarsProgram.release();
@@ -337,7 +367,7 @@ void GLSimWidget::paintGL () {
         // Bind and render mesh
         glDepthMask(GL_FALSE);
         QOpenGLVertexArrayObject::Binder vaoBinder(&mPlanetVAO);
-        glDrawArrays(GL_TRIANGLES, 0, mPlanetVertices.size());
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mPlanetVertices.size()));
         glDepthMask(GL_TRUE);
 
         mPlanetTex.release();
@@ -355,7 +385,7 @@ void GLSimWidget::paintGL () {
         glEnable(GL_BLEND);
         glDepthMask(GL_FALSE);
         QOpenGLVertexArrayObject::Binder vaoBinder(&mAtmoVAO);
-        glDrawArrays(GL_TRIANGLES, 0, mAtmoVertices.size());
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mAtmoVertices.size()));
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
 
@@ -372,7 +402,7 @@ void GLSimWidget::paintGL () {
         QOpenGLVertexArrayObject::Binder vaoBinder(&mCraftVAO);
 
         glDisable(GL_CULL_FACE);
-        glDrawArrays(GL_TRIANGLES, 0, mCraftVertices.size());
+        glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(mCraftVertices.size()));
         glEnable(GL_CULL_FACE);
 
         mCraftProgram.release();
@@ -380,20 +410,19 @@ void GLSimWidget::paintGL () {
 }
 
 GLSimWidget::GLSimWidget (Scene& aScene)
-: QOpenGLWidget()
-, mScene(aScene) {
-    resize(800, 600);
+: mScene(aScene) {
+    resize(kWindowWidth, kWindowHeight);
     setWindowTitle("Spacecraft Attitude Sim");
 
     // Projection Matrix
     float aspectRatio = static_cast<float>(width()) / static_cast<float>(height());
 
     // clang-format off
-    mProjectionMatrix(0, 0) = mFocalDistance / aspectRatio;                                                             // scale X to +-1 in screen-space
-    mProjectionMatrix(1, 1) = mFocalDistance;                                                                           // scale Y to +-1 in screen-space
-    mProjectionMatrix(2, 2) = (mCameraNearPlane + mCameraFarPlane) / (mCameraFarPlane - mCameraNearPlane) * -1;         // depth = (Az + B) / (-z); scale
-    mProjectionMatrix(2, 3) = mCameraFarPlane * 2.0f * (mCameraNearPlane / (mCameraFarPlane - mCameraNearPlane) * -1);  // near plane to -1 and far to +1
-    mProjectionMatrix(3, 2) = -1.0f;                                                                                    // divide all by -z for perspective scaling
+    mProjectionMatrix(0, 0) = mFocalDistance / aspectRatio;                                                     // scale X to +-1 in screen-space
+    mProjectionMatrix(1, 1) = mFocalDistance;                                                                   // scale Y to +-1 in screen-space
+    mProjectionMatrix(2, 2) = (kCameraNearPlane + kCameraFarPlane) / -(kCameraFarPlane - kCameraNearPlane);     // depth = (Az + B) / (-z); scale
+    mProjectionMatrix(2, 3) = 2 * kCameraFarPlane * (kCameraNearPlane / -(kCameraFarPlane - kCameraNearPlane)); // near plane to -1 and far to +1
+    mProjectionMatrix(3, 2) = -1.0f;                                                                            // divide all by -z for perspective scaling
     // clang-format on
 
     // Import Asset Data
@@ -431,7 +460,7 @@ GLSimWidget::GLSimWidget (Scene& aScene)
         }
 
         else {
-            std::cerr << std::format("Unable to locate asset: {}.", path.string()) << std::endl;
+            std::cerr << std::format("Unable to locate asset: {}.", path.string()) << '\n';
             std::abort();
         }
     };
@@ -447,24 +476,27 @@ GLSimWidget::GLSimWidget (Scene& aScene)
         // clang-format on
     );
 
-    if (!scene || !scene->mRootNode) {
+    if (scene == nullptr || scene->mRootNode == nullptr) {
         // clang-format off
         std::cerr << std::format(
             "{}: Failed during import of mesh/texture assets.",
             std::source_location::current().function_name()
-        ) << std::endl;
+        ) << '\n';
         // clang-format on
         std::abort();
     }
 
-    for (unsigned m = 0; m < scene->mNumMeshes; m++) {
-        const aiMesh* mesh = scene->mMeshes[m];
-        aiColor4D     color;
-        scene->mMaterials[mesh->mMaterialIndex]->Get(AI_MATKEY_COLOR_DIFFUSE, color);
-        for (unsigned f = 0; f < mesh->mNumFaces; f++) {
-            for (unsigned v = 0; v < 3; v++) {
-                const aiVector3D& vertex = mesh->mVertices[mesh->mFaces[f].mIndices[v]];
-                const aiVector3D& normal = mesh->mNormals[mesh->mFaces[f].mIndices[v]];
+    const std::span meshes(scene->mMeshes, scene->mNumMeshes);
+    const std::span materials(scene->mMaterials, scene->mNumMaterials);
+    for (const aiMesh* mesh : meshes) {
+        aiColor4D color;
+        materials[mesh->mMaterialIndex]->Get(AI_MATKEY_COLOR_DIFFUSE, color);
+        const std::span vertices(mesh->mVertices, mesh->mNumVertices);
+        const std::span normals(mesh->mNormals, mesh->mNumVertices);
+        for (const aiFace& face : std::span(mesh->mFaces, mesh->mNumFaces)) {
+            for (const unsigned index : std::span(face.mIndices, face.mNumIndices)) {
+                const aiVector3D& vertex = vertices[index];
+                const aiVector3D& normal = normals[index];
                 // clang-format off
                 mCraftVertices.push_back({
                     vertex.x, vertex.y, vertex.z,
@@ -494,11 +526,11 @@ GLSimWidget::GLSimWidget (Scene& aScene)
         vert.z *= modelScale;
     }
 
-    mPlanetVertices = createSphereVertices(128);
+    mPlanetVertices = createSphereVertices(kSphereResolution);
     mPlanetImage    = QImage(planetImagePath.string().c_str());
 
-    mAtmoVertices = createSimpleSphereVertices(128);
-    mStars        = createStars(3000, 0);
+    mAtmoVertices = createSimpleSphereVertices(kSphereResolution);
+    mStars        = createStars(kStarCount);
 }
 
 } // namespace adcs

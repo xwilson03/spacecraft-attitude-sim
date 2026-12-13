@@ -6,12 +6,24 @@
 #include <Eigen/Dense>
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdlib>
 #include <format>
+#include <memory>
 #include <mutex>
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
-#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/duration.hpp>
+#include <rclcpp/executors.hpp>
+#include <rclcpp/node.hpp>
+#include <rclcpp/node_interfaces/node_parameters_interface.hpp>
+#include <rclcpp/parameter.hpp>
+#include <rclcpp/parameter_event_handler.hpp>
+#include <rclcpp/parameter_value.hpp>
 #include <rclcpp/subscription.hpp>
+#include <rclcpp/time.hpp>
 #include <rclcpp/timer.hpp>
+#include <rclcpp/utilities.hpp>
 #include <utility>
 #include <vector>
 
@@ -28,6 +40,8 @@ using rclcpp::Publisher;
 using rclcpp::Subscription;
 using rclcpp::TimerBase;
 using rclcpp::node_interfaces::OnSetParametersCallbackHandle;
+
+constexpr int kQosDepth = 10;
 
 class ControlNode : public Node {
 
@@ -84,16 +98,20 @@ class ControlNode : public Node {
         // Compute craft momentum
         const auto&     craftW = spacecraftMsg.angular_velocity;
         const Vector3f& craftJ = mCraftRotInertiaKgM2;
-        const Vector3f  craftH(craftW.x * craftJ.x(), craftW.y * craftJ.y(), craftW.z * craftJ.z());
+        const Vector3f  craftH {
+            static_cast<float>(craftW.x) * craftJ.x(),
+            static_cast<float>(craftW.y) * craftJ.y(),
+            static_cast<float>(craftW.z) * craftJ.z(),
+        };
 
         // Find craft intermediate axis
-        std::vector<std::pair<float, size_t>> craftJSorted = {
-            { craftJ.x(), 0u },
-            { craftJ.y(), 1u },
-            { craftJ.z(), 2u },
+        std::vector<std::pair<float, std::ptrdiff_t>> craftJSorted = {
+            { craftJ.x(), 0 },
+            { craftJ.y(), 1 },
+            { craftJ.z(), 2 },
         };
         std::sort(craftJSorted.begin(), craftJSorted.end());
-        const size_t craftIntermediateAxis = craftJSorted[1].second;
+        const auto craftIntermediateAxis = craftJSorted[1].second;
 
         // Compute craft momentum error (goal is to zero non-intermediate axes)
         Vector3f craftHError               = -craftH;
@@ -119,10 +137,12 @@ class ControlNode : public Node {
         // Update message and publish
         mAttitudeCmdMsg.header.stamp = now;
 
+        const auto deltaTimeS = static_cast<float>(deltaTime.seconds());
+
         mAttitudeCmdMsg.rwheel_voltages = {
-            mRWheelActuatorControllers[0].computeEffort(rWheelWError.x(), deltaTime.seconds()),
-            mRWheelActuatorControllers[1].computeEffort(rWheelWError.y(), deltaTime.seconds()),
-            mRWheelActuatorControllers[2].computeEffort(rWheelWError.z(), deltaTime.seconds())
+            mRWheelActuatorControllers[0].computeEffort(rWheelWError.x(), deltaTimeS),
+            mRWheelActuatorControllers[1].computeEffort(rWheelWError.y(), deltaTimeS),
+            mRWheelActuatorControllers[2].computeEffort(rWheelWError.z(), deltaTimeS),
         };
 
         mAttitudeCmdMsg.mtorq_dipoles = { magtorqueDipoleGoal.x(), magtorqueDipoleGoal.y(), magtorqueDipoleGoal.z() };
@@ -165,33 +185,33 @@ public:
     , mSpacecraftSub(
           create_subscription<adcs_msgs::msg::Rigidbody>(
               "spacecraft",
-              10,
+              kQosDepth,
               [this] (adcs_msgs::msg::Rigidbody::ConstSharedPtr msg) {
                   std::scoped_lock lock(mStateMsgMutex);
-                  mLastSpacecraftMsg = msg;
+                  mLastSpacecraftMsg = std::move(msg);
               }
           )
       )
     , mEarthFieldSub(
           create_subscription<sensor_msgs::msg::MagneticField>(
               "earth_field",
-              10,
+              kQosDepth,
               [this] (sensor_msgs::msg::MagneticField::ConstSharedPtr msg) {
                   std::scoped_lock lock(mStateMsgMutex);
-                  mLastEarthFieldMsg = msg;
+                  mLastEarthFieldMsg = std::move(msg);
               }
           )
       )
-    , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("attitude_cmd", 10))
-    , mControlGoalPub(create_publisher<adcs_msgs::msg::ControlGoal>("control_goal", 10)) {
-        int axisNum = 0;
+    , mAttitudeCmdPub(create_publisher<adcs_msgs::msg::AttitudeCmd>("attitude_cmd", kQosDepth))
+    , mControlGoalPub(create_publisher<adcs_msgs::msg::ControlGoal>("control_goal", kQosDepth)) {
+        size_t axisNum = 0;
         for (const auto& axis : { "x", "y", "z" }) {
             const auto topic       = std::format("rwheel/{}", axis);
-            const auto onRWheelMsg = [this, axisNum] (adcs_msgs::msg::ReactionWheel::ConstSharedPtr msg) {
+            const auto onRWheelMsg = [this, axisNum] (const adcs_msgs::msg::ReactionWheel::ConstSharedPtr& msg) {
                 std::scoped_lock lock(mStateMsgMutex);
-                mLastRWheelMsgs[axisNum] = msg;
+                mLastRWheelMsgs.at(axisNum) = msg;
             };
-            mRWheelSubs[axisNum] = create_subscription<adcs_msgs::msg::ReactionWheel>(topic, 10, onRWheelMsg);
+            mRWheelSubs.at(axisNum) = create_subscription<adcs_msgs::msg::ReactionWheel>(topic, kQosDepth, onRWheelMsg);
             axisNum++;
         }
 
@@ -202,7 +222,7 @@ public:
             result.successful = true;
 
             for (const auto& param : params) {
-                const auto param_name = param.get_name();
+                const auto& param_name = param.get_name();
 
                 // 3-float arrays
                 if (param_name == "spacecraft_rot_inertia_kgm2") {
@@ -237,12 +257,13 @@ public:
         };
 
         const auto onSpacecraftRotInertiaKgM2 = [this] (const Parameter& param) {
-            const auto rotInertiaKgM2 = param.as_double_array();
-            mCraftRotInertiaKgM2      = Vector3f(rotInertiaKgM2[0], rotInertiaKgM2[1], rotInertiaKgM2[2]);
+            const auto& rotInertiaKgM2 = param.as_double_array();
+            mCraftRotInertiaKgM2 =
+                Eigen::Vector3d(rotInertiaKgM2[0], rotInertiaKgM2[1], rotInertiaKgM2[2]).cast<float>();
         };
 
         const auto onRWheelRotInertiaKgM2 = [this] (const Parameter& param) {
-            mRWheelRotInertiaKgM2 = param.as_double();
+            mRWheelRotInertiaKgM2 = static_cast<float>(param.as_double());
         };
 
         const auto onRWheelKP = [this] (const Parameter& param) {

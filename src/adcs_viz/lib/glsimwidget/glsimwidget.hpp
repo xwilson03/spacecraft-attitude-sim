@@ -105,19 +105,20 @@ class GLSimWidget : public QOpenGLWidget, protected QOpenGLExtraFunctions {
     Scene&   mScene;
     Matrix4f mProjectionMatrix = Matrix4f::Zero();
 
-    const float mCameraVertFovDeg = 70.0f;
-    const float mCameraNearPlane  = 1.0f;
-    const float mCameraFarPlane   = 5.0e7f;
+    static constexpr float kCameraVertFovDeg = 70.0f;
+    static constexpr float kCameraVertFovRad = kCameraVertFovDeg * std::numbers::pi_v<float> / 180.0f;
+    static constexpr float kCameraNearPlane  = 1.0f;
+    static constexpr float kCameraFarPlane   = 5.0e7f;
     // use vertical FOV to compute distance from camera where screen height = 2 world units (+-1)
-    const float mFocalDistance = 1.0f / std::tan((mCameraVertFovDeg * pi / 180.0f) / 2.0f);
+    const float mFocalDistance = 1.0f / std::tan(kCameraVertFovRad / 2);
 
-    TexVertex              createSphereVertex (const float phi, const float theta);
-    std::vector<TexVertex> createSphereVertices (const unsigned resolution);
+    [[nodiscard]] TexVertex              createSphereVertex (float phi, float theta) const;
+    [[nodiscard]] std::vector<TexVertex> createSphereVertices (unsigned resolution);
 
-    SimpleVertex              createSimpleSphereVertex (const float phi, const float theta);
-    std::vector<SimpleVertex> createSimpleSphereVertices (const unsigned resolution);
+    [[nodiscard]] static SimpleVertex       createSimpleSphereVertex (float phi, float theta);
+    [[nodiscard]] std::vector<SimpleVertex> createSimpleSphereVertices (unsigned resolution) const;
 
-    std::vector<Star> createStars (const unsigned count, const unsigned seed);
+    [[nodiscard]] std::vector<Star> createStars (size_t count) const;
 
     void initializeGL () override;
     void paintGL () override;

@@ -11,17 +11,29 @@ import adcs.Spacecraft;
 #include <adcs_msgs/msg/rigidbody.hpp>
 #include <algorithm>
 #include <array>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <ctime>
 #include <format>
 #include <functional>
+#include <memory>
+#include <numbers>
 #include <rcl_interfaces/msg/set_parameters_result.hpp>
+#include <rclcpp/executors.hpp>
 #include <rclcpp/node.hpp>
-#include <rclcpp/rclcpp.hpp>
+#include <rclcpp/node_interfaces/node_parameters_interface.hpp>
+#include <rclcpp/parameter.hpp>
+#include <rclcpp/parameter_event_handler.hpp>
+#include <rclcpp/parameter_value.hpp>
+#include <rclcpp/timer.hpp>
+#include <rclcpp/utilities.hpp>
 #include <sensor_msgs/msg/magnetic_field.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 using adcs::Magnetorquer;
 using adcs::ReactionWheel;
@@ -43,6 +55,42 @@ using rclcpp::TimerBase;
 using rclcpp::node_interfaces::OnSetParametersCallbackHandle;
 
 using ParamCallback = std::function<void(const Parameter&)>;
+
+constexpr int   kQosDepth          = 10;
+constexpr float kMu0Over4Pi        = 1e-7f; // mu0 / 4pi
+constexpr float kDipoleFieldFactor = 3.0f;
+constexpr float kDegToRad          = std::numbers::pi_v<float> / 180.0f;
+constexpr float kPlanetTiltXDeg    = -45.0f;
+constexpr float kPlanetTiltZDeg    = 15.0f;
+
+SetParametersResult validateParams (const std::vector<Parameter>& params) {
+    SetParametersResult result;
+    result.successful = true;
+
+    // Parameters that must be 3-float arrays
+    static constexpr std::array vec3Params = {
+        std::string_view("spacecraft_rot_inertia_kgm2"),
+        std::string_view("spacecraft_ang_vel_rad_s"),
+        std::string_view("planet_ang_vel_rad_s"),
+        std::string_view("planet_dipole_am2"),
+        std::string_view("orbit_normal"),
+    };
+
+    // Validate each parameter
+    for (const auto& param : params) {
+        const auto& param_name = param.get_name();
+
+        if (std::ranges::contains(vec3Params, param_name)) {
+            if (param.as_double_array().size() != 3) {
+                result.successful = false;
+                result.reason     = std::format("{} must contain exactly 3 elements", param_name);
+                return result;
+            }
+        }
+    }
+
+    return result;
+}
 
 class SimNode : public Node {
 
@@ -91,7 +139,7 @@ class SimNode : public Node {
     float                mTimeScale = 1.0f;
     TimerBase::SharedPtr mTimer;
 
-    void onAttitudeCmd (adcs_msgs::msg::AttitudeCmd::ConstSharedPtr msg) {
+    void onAttitudeCmd (const adcs_msgs::msg::AttitudeCmd::ConstSharedPtr& msg) {
         mSpacecraft.rWheelX().actuator().setVoltage(msg->rwheel_voltages[0]);
         mSpacecraft.rWheelY().actuator().setVoltage(msg->rwheel_voltages[1]);
         mSpacecraft.rWheelZ().actuator().setVoltage(msg->rwheel_voltages[2]);
@@ -111,14 +159,15 @@ class SimNode : public Node {
 
         // mu0 ~= 4pi * 1e-7
         // B = (mu0 / 4pi) * ( 3 * (m·rHat) * rHat - m ) / r^3
-        return 1e-7 * (3.0f * planetDipoleScene.dot(rHat) * rHat - planetDipoleScene) / std::pow(distToCraft, 3);
+        return kMu0Over4Pi * (kDipoleFieldFactor * planetDipoleScene.dot(rHat) * rHat - planetDipoleScene) /
+               std::pow(distToCraft, 3);
     }
 
     void stepCraftOrbit (const float deltaTime) {
         const double orbitRadiusM  = mPlanetRadiusM + mOrbitAltitudeM;
         const double orbitRateRadS = std::sqrt(mPlanetGravParamM3S2 / std::pow(orbitRadiusM, 3)); // keplers 3rd law
 
-        mCraftOrbitPhaseRad = std::fmod(mCraftOrbitPhaseRad + orbitRateRadS * deltaTime, 2.0 * std::numbers::pi);
+        mCraftOrbitPhaseRad = std::fmod(mCraftOrbitPhaseRad + orbitRateRadS * deltaTime, 2 * std::numbers::pi);
 
         const Vector3d craftOrbitStartDir = mOrbitNormal.unitOrthogonal().cast<double>();
         const Vector3d craftOrbitCurrentDir =
@@ -144,16 +193,16 @@ class SimNode : public Node {
         mEarthFieldMsg.header.stamp = now;
         mEarthFieldTruthPub->publish(mEarthFieldMsg);
 
-        for (int i = 0; i < 3; ++i) {
-            adcs::toMsg(*rwheels[i], mRWheelMsgs[i]);
-            mRWheelMsgs[i].header.stamp = now;
-            mRWheelTruthPubs[i]->publish(mRWheelMsgs[i]);
+        for (size_t i = 0; i < 3; ++i) {
+            adcs::toMsg(*rwheels.at(i), mRWheelMsgs.at(i));
+            mRWheelMsgs.at(i).header.stamp = now;
+            mRWheelTruthPubs.at(i)->publish(mRWheelMsgs.at(i));
         }
 
-        for (int i = 0; i < 3; ++i) {
-            adcs::toMsg(*mtorqs[i], mMTorqMsgs[i]);
-            mMTorqMsgs[i].header.stamp = now;
-            mMTorqPubs[i]->publish(mMTorqMsgs[i]);
+        for (size_t i = 0; i < 3; ++i) {
+            adcs::toMsg(*mtorqs.at(i), mMTorqMsgs.at(i));
+            mMTorqMsgs.at(i).header.stamp = now;
+            mMTorqPubs.at(i)->publish(mMTorqMsgs.at(i));
         }
 
         adcs::toMsg(mPlanet, mPlanetMsg);
@@ -196,9 +245,9 @@ class SimNode : public Node {
         adcs::toMsg(noisyCraftEarthField, mEarthFieldMsg);
         mEarthFieldPub->publish(mEarthFieldMsg);
 
-        for (int i = 0; i < 3; ++i) {
-            mRWheelMsgs[i].angular_velocity = noisyRWheelAngVel(i);
-            mRWheelPubs[i]->publish(mRWheelMsgs[i]);
+        for (size_t i = 0; i < 3; ++i) {
+            mRWheelMsgs.at(i).angular_velocity = noisyRWheelAngVel(static_cast<std::ptrdiff_t>(i));
+            mRWheelPubs.at(i)->publish(mRWheelMsgs.at(i));
         }
     }
 
@@ -222,53 +271,28 @@ public:
     , mParamSub(this)
     , mAttitudeCmdSub(
           create_subscription<adcs_msgs::msg::AttitudeCmd>(
-              "attitude_cmd", 10, [this] (adcs_msgs::msg::AttitudeCmd::ConstSharedPtr msg) { this->onAttitudeCmd(msg); }
+              "attitude_cmd",
+              kQosDepth,
+              [this] (const adcs_msgs::msg::AttitudeCmd::ConstSharedPtr& msg) { this->onAttitudeCmd(msg); }
           )
       )
-    , mSpacecraftPub(create_publisher<adcs_msgs::msg::Rigidbody>("spacecraft", 10))
-    , mSpacecraftTruthPub(create_publisher<adcs_msgs::msg::Rigidbody>("spacecraft_truth", 10))
-    , mEarthFieldPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field", 10))
-    , mEarthFieldTruthPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field_truth", 10))
-    , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("planet", 10)) {
-        int axisNum = 0;
+    , mSpacecraftPub(create_publisher<adcs_msgs::msg::Rigidbody>("spacecraft", kQosDepth))
+    , mSpacecraftTruthPub(create_publisher<adcs_msgs::msg::Rigidbody>("spacecraft_truth", kQosDepth))
+    , mEarthFieldPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field", kQosDepth))
+    , mEarthFieldTruthPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field_truth", kQosDepth))
+    , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("planet", kQosDepth)) {
+        size_t axisNum = 0;
         for (const auto& axis : { "x", "y", "z" }) {
-            mRWheelTruthPubs[axisNum] =
-                create_publisher<adcs_msgs::msg::ReactionWheel>(std::format("rwheel_truth/{}", axis), 10);
-            mRWheelPubs[axisNum] = create_publisher<adcs_msgs::msg::ReactionWheel>(std::format("rwheel/{}", axis), 10);
-            mMTorqPubs[axisNum]  = create_publisher<adcs_msgs::msg::Magnetorquer>(std::format("mtorq/{}", axis), 10);
+            mRWheelTruthPubs.at(axisNum) =
+                create_publisher<adcs_msgs::msg::ReactionWheel>(std::format("rwheel_truth/{}", axis), kQosDepth);
+            mRWheelPubs.at(axisNum) =
+                create_publisher<adcs_msgs::msg::ReactionWheel>(std::format("rwheel/{}", axis), kQosDepth);
+            mMTorqPubs.at(axisNum) =
+                create_publisher<adcs_msgs::msg::Magnetorquer>(std::format("mtorq/{}", axis), kQosDepth);
             axisNum++;
         }
 
         // Set up parameter validation
-
-        const auto validateParams = [] (const std::vector<Parameter>& params) {
-            SetParametersResult result;
-            result.successful = true;
-
-            // Parameters that must be 3-float arrays
-            static constexpr std::array vec3Params = {
-                std::string_view("spacecraft_rot_inertia_kgm2"),
-                std::string_view("spacecraft_ang_vel_rad_s"),
-                std::string_view("planet_ang_vel_rad_s"),
-                std::string_view("planet_dipole_am2"),
-                std::string_view("orbit_normal"),
-            };
-
-            // Validate each parameter
-            for (const auto& param : params) {
-                const auto param_name = param.get_name();
-
-                if (std::ranges::contains(vec3Params, param_name)) {
-                    if (param.as_double_array().size() != 3) {
-                        result.successful = false;
-                        result.reason     = std::format("{} must contain exactly 3 elements", param_name);
-                        return result;
-                    }
-                }
-            }
-
-            return result;
-        };
 
         mParamValidatorHandle = this->add_on_set_parameters_callback(validateParams);
 
@@ -309,13 +333,15 @@ public:
         // Set up parameter callbacks
 
         const auto onSimRateHz = [this] (const Parameter& param) {
-            const auto simRateHz = param.as_double();
+            const auto simRateHz = static_cast<float>(param.as_double());
             mDeltaTime           = 1.0f / simRateHz;
             if (mTimer) mTimer->cancel();
             mTimer = create_timer(std::chrono::duration<float>(mDeltaTime), [this] () { this->step(); });
         };
 
-        const auto onSimTimeScale = [this] (const Parameter& param) { mTimeScale = param.as_double(); };
+        const auto onSimTimeScale = [this] (const Parameter& param) {
+            mTimeScale = static_cast<float>(param.as_double());
+        };
 
         const auto onCraftAttitudeNoiseFlatRad = [this] (const Parameter& param) {
             mCraftAttitudeNoiseFlatRad = param.as_double();
@@ -346,7 +372,7 @@ public:
         };
 
         const auto onSpacecraftRotInertiaKgM2 = [this] (const Parameter& param) {
-            const auto     craftRotInertiaKgM2 = param.as_double_array();
+            const auto&    craftRotInertiaKgM2 = param.as_double_array();
             const Vector3f craftRotInertia {
                 static_cast<float>(craftRotInertiaKgM2[0]),
                 static_cast<float>(craftRotInertiaKgM2[1]),
@@ -356,7 +382,7 @@ public:
         };
 
         const auto onSpacecraftAngVelRadS = [this] (const Parameter& param) {
-            const auto     craftAngVelRadS = param.as_double_array();
+            const auto&    craftAngVelRadS = param.as_double_array();
             const Vector3f craftAngVel {
                 static_cast<float>(craftAngVelRadS[0]),
                 static_cast<float>(craftAngVelRadS[1]),
@@ -366,7 +392,7 @@ public:
         };
 
         const auto onPlanetAngVelRadS = [this] (const Parameter& param) {
-            const auto     planetAngVelRadS = param.as_double_array();
+            const auto&    planetAngVelRadS = param.as_double_array();
             const Vector3f planetAngVel {
                 static_cast<float>(planetAngVelRadS[0]),
                 static_cast<float>(planetAngVelRadS[1]),
@@ -376,13 +402,13 @@ public:
         };
 
         const auto onPlanetDipoleAm2 = [this] (const Parameter& param) {
-            const auto dipoleAm2 = param.as_double_array();
-            mPlanetDipole        = Vector3f(dipoleAm2[0], dipoleAm2[1], dipoleAm2[2]);
+            const auto& dipoleAm2 = param.as_double_array();
+            mPlanetDipole         = Vector3d(dipoleAm2[0], dipoleAm2[1], dipoleAm2[2]).cast<float>();
         };
 
         const auto onPlanetRadiusM = [this] (const Parameter& param) {
             mPlanetRadiusM = param.as_double();
-            mPlanet.setScale(Vector3f::Constant(mPlanetRadiusM));
+            mPlanet.setScale(Vector3f::Constant(static_cast<float>(mPlanetRadiusM)));
         };
 
         const auto onPlanetGravParamM3S2 = [this] (const Parameter& param) {
@@ -390,8 +416,8 @@ public:
         };
 
         const auto onOrbitNormal = [this] (const Parameter& param) {
-            const auto normal = param.as_double_array();
-            mOrbitNormal      = Vector3f(normal[0], normal[1], normal[2]).normalized();
+            const auto& normal = param.as_double_array();
+            mOrbitNormal       = Vector3d(normal[0], normal[1], normal[2]).cast<float>().normalized();
         };
 
         const auto onOrbitAltitudeM = [this] (const Parameter& param) { mOrbitAltitudeM = param.as_double(); };
@@ -482,7 +508,7 @@ public:
 
         std::srand(std::time(nullptr));
 
-        mPlanet.setRotation(Vector3f(-45.0f, 0.0f, 15.0f) * std::numbers::pi / 180.0f);
+        mPlanet.setRotation(Vector3f(kPlanetTiltXDeg, 0.0f, kPlanetTiltZDeg) * kDegToRad);
     }
 };
 

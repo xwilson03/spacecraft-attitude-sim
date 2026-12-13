@@ -38,9 +38,9 @@ class PDController {
     T mLastError = Initializer<T>();
 
 public:
-    auto        kP () const { return mKP; }
-    auto        kD () const { return mKD; }
-    const auto& lastError () const { return mLastError; }
+    [[nodiscard]] auto        kP () const { return mKP; }
+    [[nodiscard]] auto        kD () const { return mKD; }
+    [[nodiscard]] const auto& lastError () const { return mLastError; }
 
     void setKP (const auto aKP) { mKP = aKP; }
     void setKD (const auto aKD) { mKD = aKD; }

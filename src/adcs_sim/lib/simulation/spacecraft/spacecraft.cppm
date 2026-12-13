@@ -26,23 +26,21 @@ class Spacecraft : public Rigidbody {
     Magnetorquer  mMagtorqueZ;
 
 public:
-    const auto& earthFieldCraft () const { return mEarthFieldCraft; }
-    const auto& rWheelX () const { return mRWheelX; }
-    auto&       rWheelX () { return mRWheelX; }
-    const auto& rWheelY () const { return mRWheelY; }
-    auto&       rWheelY () { return mRWheelY; }
-    const auto& rWheelZ () const { return mRWheelZ; }
-    auto&       rWheelZ () { return mRWheelZ; }
-    const auto& magtorqueX () const { return mMagtorqueX; }
-    auto&       magtorqueX () { return mMagtorqueX; }
-    const auto& magtorqueY () const { return mMagtorqueY; }
-    auto&       magtorqueY () { return mMagtorqueY; }
-    const auto& magtorqueZ () const { return mMagtorqueZ; }
-    auto&       magtorqueZ () { return mMagtorqueZ; }
+    [[nodiscard]] const auto& earthFieldCraft () const { return mEarthFieldCraft; }
+    [[nodiscard]] const auto& rWheelX () const { return mRWheelX; }
+    [[nodiscard]] auto&       rWheelX () { return mRWheelX; }
+    [[nodiscard]] const auto& rWheelY () const { return mRWheelY; }
+    [[nodiscard]] auto&       rWheelY () { return mRWheelY; }
+    [[nodiscard]] const auto& rWheelZ () const { return mRWheelZ; }
+    [[nodiscard]] auto&       rWheelZ () { return mRWheelZ; }
+    [[nodiscard]] const auto& magtorqueX () const { return mMagtorqueX; }
+    [[nodiscard]] auto&       magtorqueX () { return mMagtorqueX; }
+    [[nodiscard]] const auto& magtorqueY () const { return mMagtorqueY; }
+    [[nodiscard]] auto&       magtorqueY () { return mMagtorqueY; }
+    [[nodiscard]] const auto& magtorqueZ () const { return mMagtorqueZ; }
+    [[nodiscard]] auto&       magtorqueZ () { return mMagtorqueZ; }
 
     void setEarthFieldCraft (const Vector3f& earthFieldCraft) { mEarthFieldCraft = earthFieldCraft; }
-
-    Spacecraft () {}
 
     void step (const float deltaTime) {
 

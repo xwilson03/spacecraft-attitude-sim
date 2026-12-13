@@ -1,5 +1,6 @@
 module;
 #include <Eigen/Dense>
+#include <ostream>
 export module adcs.Transform;
 
 using Eigen::Affine3f;
@@ -11,17 +12,16 @@ export namespace adcs {
 
 class Transform {
 
-protected:
     Vector3f    mPosition = Vector3f::Zero();
     Quaternionf mRotation = Quaternionf::Identity();
     Vector3f    mScale    = Vector3f(1.0f, 1.0f, 1.0f);
 
 public:
-    const auto& position () const { return mPosition; };
-    const auto& rotation () const { return mRotation; };
-    const auto& scale () const { return mScale; };
+    [[nodiscard]] const auto& position () const { return mPosition; };
+    [[nodiscard]] const auto& rotation () const { return mRotation; };
+    [[nodiscard]] const auto& scale () const { return mScale; };
 
-    auto affine () const {
+    [[nodiscard]] auto affine () const {
         auto transform = Affine3f::Identity();
         transform.translate(mPosition);
         transform.rotate(mRotation);

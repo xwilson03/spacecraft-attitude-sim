@@ -19,12 +19,12 @@ class Magnetorquer {
     float mCurrent = 0.0f;
 
 public:
-    auto maxVoltage () const { return mMaxVoltage; }
-    auto resistance () const { return mResistance; }
-    auto inductance () const { return mInductance; }
-    auto dipolePerAmp () const { return mDipolePerAmp; }
-    auto voltage () const { return mVoltage; }
-    auto current () const { return mCurrent; }
+    [[nodiscard]] auto maxVoltage () const { return mMaxVoltage; }
+    [[nodiscard]] auto resistance () const { return mResistance; }
+    [[nodiscard]] auto inductance () const { return mInductance; }
+    [[nodiscard]] auto dipolePerAmp () const { return mDipolePerAmp; }
+    [[nodiscard]] auto voltage () const { return mVoltage; }
+    [[nodiscard]] auto current () const { return mCurrent; }
 
     void setMaxVoltage (const auto maxVoltage) { mMaxVoltage = maxVoltage; }
     void setResistance (const auto resistance) { mResistance = resistance; }

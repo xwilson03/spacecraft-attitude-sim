@@ -1,8 +1,7 @@
 module;
 #include <Eigen/Dense>
-#include <format>
 #include <iostream>
-#include <source_location>
+#include <limits>
 export module adcs.ReactionWheel;
 
 import adcs.Actuator;
@@ -25,12 +24,12 @@ class ReactionWheel {
     Actuator  mActuator;
 
 public:
-    auto        rotationalInertia () const { return mRotationalInertia; }
-    auto        axis () const { return mAxis; }
-    const auto& rigidbody () const { return mRigidbody; }
-    auto&       rigidbody () { return mRigidbody; }
-    const auto& actuator () const { return mActuator; }
-    auto&       actuator () { return mActuator; }
+    [[nodiscard]] auto        rotationalInertia () const { return mRotationalInertia; }
+    [[nodiscard]] auto        axis () const { return mAxis; }
+    [[nodiscard]] const auto& rigidbody () const { return mRigidbody; }
+    [[nodiscard]] auto&       rigidbody () { return mRigidbody; }
+    [[nodiscard]] const auto& actuator () const { return mActuator; }
+    [[nodiscard]] auto&       actuator () { return mActuator; }
 
     void setRotationalInertia (const auto axis, const auto rotationalInertia) {
         mAxis              = axis;
