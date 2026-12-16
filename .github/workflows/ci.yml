@@ -30,7 +30,7 @@ jobs:
         run: |
           apt update
           apt install -y \
-            clang-18 ninja-build mold zstd \
+            clang-18 clang-tools-18 ninja-build mold zstd \
             python3-colcon-common-extensions python3-pip
           pip install --break-system-packages cmake
           rosdep update
