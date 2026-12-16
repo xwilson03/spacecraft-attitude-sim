@@ -48,9 +48,9 @@ public:
     T computeEffort (const T& current, const T& goal, const float deltaTime) {
         if (deltaTime == 0.0f) return current * 0.0f;
 
-        const auto& error      = goal - current;
-        const auto& deltaError = error - mLastError;
-        mLastError             = error;
+        const T error      = goal - current;
+        const T deltaError = error - mLastError;
+        mLastError         = error;
 
         return mKP * error + mKD * (deltaError / deltaTime);
     }
@@ -58,8 +58,8 @@ public:
     T computeEffort (const T& error, const float deltaTime) {
         if (deltaTime == 0.0f) return error * 0.0f;
 
-        const auto& deltaError = error - mLastError;
-        mLastError             = error;
+        const T deltaError = error - mLastError;
+        mLastError         = error;
 
         return mKP * error + mKD * (deltaError / deltaTime);
     }
