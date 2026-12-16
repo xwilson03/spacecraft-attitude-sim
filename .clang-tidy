@@ -18,3 +18,4 @@ HeaderFilterRegex: '.*/src/.*'
 
 CheckOptions:
   misc-include-cleaner.IgnoreHeaders: 'Eigen/.*;.*\.cppm'
+  cppcoreguidelines-non-private-member-variables-in-classes.IgnorePublicMemberVariables: true
