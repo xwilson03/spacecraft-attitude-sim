@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          sudo apt update
+          sudo apt install -y clang-format-20
+      - name: Check formatting
+        run: scripts/format.sh --check
+
+  build:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          apt update
+          apt install -y \
+            clang-18 clang-tools-18 ninja-build mold zstd \
+            python3-colcon-common-extensions python3-pip
+          pip install --break-system-packages cmake
+          rosdep update
+          rosdep install --from-paths src --ignore-src -y -r
+      - name: Build (instrumented)
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          scripts/build.sh
+      - name: Compress build artifact
+        run: tar --exclude='*.o' -I 'zstd -T0 -10' -cf build.tar.zst build install
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: build.tar.zst
+          retention-days: 1
+          compression-level: 0
+
+  test:
+    needs: build
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          apt update
+          apt install -y \
+            llvm-18 jq zstd \
+            python3-colcon-common-extensions python3-pip
+          pip install --break-system-packages cmake
+          rosdep update
+          rosdep install --from-paths src --ignore-src -y -r \
+            --dependency-types exec --dependency-types test
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+      - name: Extract build
+        run: tar -I zstd -xf build.tar.zst
+      - name: Test and line coverage
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          scripts/test.sh
+
+  tidy:
+    needs: build
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          apt update
+          apt install -y clang-tidy-18 zstd
+          rosdep update
+          rosdep install --from-paths src --ignore-src -y -r
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+      - name: Extract build
+        run: tar -I zstd -xf build.tar.zst
+      - name: clang-tidy
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          scripts/tidy.sh

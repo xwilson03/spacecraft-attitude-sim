@@ -10,9 +10,11 @@
   <depend> adcs_msgs </depend>
   <depend> assimp </depend>
   <depend> eigen </depend>
+  <depend> opengl </depend>
   <depend> qt6-base-dev </depend>
   <depend> rclcpp </depend>
 
   <buildtool_depend> ament_cmake </buildtool_depend>
+  <buildtool_depend> adcs_cmake </buildtool_depend>
   <export> <build_type> ament_cmake </build_type> </export>
 </package>

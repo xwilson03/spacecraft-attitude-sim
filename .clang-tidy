@@ -1,0 +1,21 @@
+Checks:
+  - "-*"
+  - "bugprone-*"
+  - "clang-analyzer-*"
+  - "cppcoreguidelines-*"
+  - "misc-include-cleaner"
+  - "modernize-*"
+  - "  -modernize-use-trailing-return-type"
+  - "performance-*"
+  - "readability-*"
+  - "  -readability-braces-around-statements"
+  - "  -readability-identifier-length"
+  - "  -readability-uppercase-literal-suffix"
+  - "  -readability-redundant-declaration" # gives false positives when modules include <new>
+
+# WarningsAsErrors: '*,-misc-include-cleaner'
+HeaderFilterRegex: '.*/src/.*'
+
+CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: 'Eigen/.*;.*\.cppm'
+  cppcoreguidelines-non-private-member-variables-in-classes.IgnorePublicMemberVariables: true
