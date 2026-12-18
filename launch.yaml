@@ -11,6 +11,9 @@ launch:
   - arg:
       name: "rwheel_rot_inertia_kgm2"
       default: "0.05"
+  - arg:
+      name: "rwheel_motor_constant"
+      default: "0.1"
 
   # Nodes
 
@@ -105,7 +108,7 @@ launch:
         - name: "rwheel_resistance_ohm"
           value: 0.5
         - name: "rwheel_motor_constant"
-          value: 0.1
+          value: "$(var rwheel_motor_constant)"
 
         # Magnetorquers
         - name: "mtorq_max_voltage_v"
@@ -149,6 +152,8 @@ launch:
         # Reaction Wheels
         - name: "rwheel_rot_inertia_kgm2"
           value: "$(var rwheel_rot_inertia_kgm2)"
+        - name: "rwheel_motor_constant"
+          value: "$(var rwheel_motor_constant)"
         - name: "rwheel_kp"
           value: 1.0
         - name: "rwheel_kd"

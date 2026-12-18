@@ -51,7 +51,8 @@ class ControlNode : public Node {
 
     Vector3f                           mCraftRotInertiaKgM2  = Vector3f::Zero();
     float                              mRWheelRotInertiaKgM2 = 0.0f;
-    std::array<PDController<float>, 3> mRWheelActuatorControllers;
+    float                              mRWheelMotorConstant  = 0.0f;
+    std::array<PDController<float>, 3> mRWheelControllers;
 
     std::mutex mStateMsgMutex;
 
@@ -139,10 +140,11 @@ class ControlNode : public Node {
 
         const auto deltaTimeS = static_cast<float>(deltaTime.seconds());
 
+        // Apply effort as voltage on top of back-emf
         mAttitudeCmdMsg.rwheel_voltages = {
-            mRWheelActuatorControllers[0].computeEffort(rWheelWError.x(), deltaTimeS),
-            mRWheelActuatorControllers[1].computeEffort(rWheelWError.y(), deltaTimeS),
-            mRWheelActuatorControllers[2].computeEffort(rWheelWError.z(), deltaTimeS),
+            mRWheelMotorConstant * rwheelW[0] + mRWheelControllers[0].computeEffort(rWheelWError.x(), deltaTimeS),
+            mRWheelMotorConstant * rwheelW[1] + mRWheelControllers[1].computeEffort(rWheelWError.y(), deltaTimeS),
+            mRWheelMotorConstant * rwheelW[2] + mRWheelControllers[2].computeEffort(rWheelWError.z(), deltaTimeS),
         };
 
         mAttitudeCmdMsg.mtorq_dipoles = { magtorqueDipoleGoal.x(), magtorqueDipoleGoal.y(), magtorqueDipoleGoal.z() };
@@ -243,6 +245,7 @@ public:
 
         this->declare_parameter("spacecraft_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE_ARRAY);
         this->declare_parameter("rwheel_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE);
+        this->declare_parameter("rwheel_motor_constant", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("control_rate_hz", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("rwheel_kp", rclcpp::PARAMETER_DOUBLE);
         this->declare_parameter("rwheel_kd", rclcpp::PARAMETER_DOUBLE);
@@ -266,18 +269,22 @@ public:
             mRWheelRotInertiaKgM2 = static_cast<float>(param.as_double());
         };
 
+        const auto onRWheelMotorConstant = [this] (const Parameter& param) {
+            mRWheelMotorConstant = static_cast<float>(param.as_double());
+        };
+
         const auto onRWheelKP = [this] (const Parameter& param) {
             const auto rWheelKP = param.as_double();
-            mRWheelActuatorControllers[0].setKP(rWheelKP);
-            mRWheelActuatorControllers[1].setKP(rWheelKP);
-            mRWheelActuatorControllers[2].setKP(rWheelKP);
+            mRWheelControllers[0].setKP(rWheelKP);
+            mRWheelControllers[1].setKP(rWheelKP);
+            mRWheelControllers[2].setKP(rWheelKP);
         };
 
         const auto onRWheelKD = [this] (const Parameter& param) {
             const auto rWheelKD = param.as_double();
-            mRWheelActuatorControllers[0].setKD(rWheelKD);
-            mRWheelActuatorControllers[1].setKD(rWheelKD);
-            mRWheelActuatorControllers[2].setKD(rWheelKD);
+            mRWheelControllers[0].setKD(rWheelKD);
+            mRWheelControllers[1].setKD(rWheelKD);
+            mRWheelControllers[2].setKD(rWheelKD);
         };
 
         const auto controlRateHz = this->get_parameter("control_rate_hz");
@@ -287,6 +294,7 @@ public:
         onControlRateHz(controlRateHz);
         onSpacecraftRotInertiaKgM2(this->get_parameter("spacecraft_rot_inertia_kgm2"));
         onRWheelRotInertiaKgM2(this->get_parameter("rwheel_rot_inertia_kgm2"));
+        onRWheelMotorConstant(this->get_parameter("rwheel_motor_constant"));
         onRWheelKP(rWheelKP);
         onRWheelKD(rWheelKD);
 
@@ -294,6 +302,7 @@ public:
             mParamSub.add_parameter_callback("control_rate_hz", onControlRateHz),
             mParamSub.add_parameter_callback("spacecraft_rot_inertia_kgm2", onSpacecraftRotInertiaKgM2),
             mParamSub.add_parameter_callback("rwheel_rot_inertia_kgm2", onRWheelRotInertiaKgM2),
+            mParamSub.add_parameter_callback("rwheel_motor_constant", onRWheelMotorConstant),
             mParamSub.add_parameter_callback("rwheel_kp", onRWheelKP),
             mParamSub.add_parameter_callback("rwheel_kd", onRWheelKD),
         };
