@@ -141,6 +141,9 @@ launch:
         - from: "control_goal"
           to: "/adcs/goal"
       param:
+        - name: "use_sim_time"
+          value: true
+
         # Loop Rate
         - name: "control_rate_hz"
           value: 10.0

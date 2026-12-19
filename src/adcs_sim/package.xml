@@ -10,6 +10,7 @@
   <depend> adcs_msgs </depend>
   <depend> eigen </depend>
   <depend> rclcpp </depend>
+  <depend> rosgraph_msgs </depend>
 
   <buildtool_depend> ament_cmake </buildtool_depend>
   <buildtool_depend> adcs_cmake </buildtool_depend>
