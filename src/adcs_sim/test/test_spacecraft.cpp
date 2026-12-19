@@ -59,6 +59,24 @@ struct ConfiguredSpacecraft : testing::Test {
 
 struct ConfiguredSpacecraftAxis : ConfiguredSpacecraft, testing::WithParamInterface<unsigned> {};
 
+TEST (Spacecraft, DefaultsToZero) {
+
+    const Spacecraft craft;
+
+    EXPECT_EQ(craft.earthFieldCraft(), Vector3f::Zero());
+    EXPECT_EQ(craft.angularVelocity(), Vector3f::Zero());
+
+    for (const auto* wheel : { &craft.rWheelX(), &craft.rWheelY(), &craft.rWheelZ() }) {
+        EXPECT_FLOAT_EQ(wheel->rotationalInertia(), 0.0f);
+        EXPECT_EQ(wheel->rigidbody().angularVelocity(), Vector3f::Zero());
+    }
+
+    for (const auto* magtorque : { &craft.magtorqueX(), &craft.magtorqueY(), &craft.magtorqueZ() }) {
+        EXPECT_FLOAT_EQ(magtorque->voltage(), 0.0f);
+        EXPECT_FLOAT_EQ(magtorque->current(), 0.0f);
+    }
+}
+
 TEST_F (ConfiguredSpacecraft, Setters) {
 
     const Vector3f earthFieldT = Vector3f(1.0f, 2.0f, 3.0f);

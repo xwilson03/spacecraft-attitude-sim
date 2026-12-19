@@ -10,7 +10,13 @@ launch:
       default: "[4454.7, 4061.2, 5967.6]"  # Galileo's pre-launch values (https://arxiv.org/pdf/gr-qc/0104064 section F.1)
   - arg:
       name: "rwheel_rot_inertia_kgm2"
-      default: "0.05"
+      default: "0.1"
+  - arg:
+      name: "rwheel_resistance_ohm"
+      default: "0.2"
+  - arg:
+      name: "rwheel_motor_constant"
+      default: "0.1"
 
   # Nodes
 
@@ -59,25 +65,25 @@ launch:
 
         # Sensor Noise; error factors are multipliers, flat noise is additive
         - name: "craft_attitude_noise_flat_rad"
-          value: 0.002
+          value: 3.0e-5
         - name: "craft_ang_vel_noise_factor"
-          value: 0.01
+          value: 1.0e-4
         - name: "craft_ang_vel_noise_flat_rad_s"
-          value: 0.001
+          value: 1.0e-6
         - name: "craft_earth_field_noise_factor"
-          value: 0.01
+          value: 5.0e-3
         - name: "craft_earth_field_noise_flat_t"
-          value: 5.0e-8
+          value: 1.0e-8
         - name: "rwheel_ang_vel_noise_factor"
-          value: 0.01
+          value: 1.0e-3
         - name: "rwheel_ang_vel_noise_flat_rad_s"
-          value: 0.5
+          value: 0.05
 
         # Spacecraft
         - name: "spacecraft_rot_inertia_kgm2"
           value: "$(var spacecraft_rot_inertia_kgm2)"
         - name: "spacecraft_ang_vel_rad_s"
-          value: [0.31416, 0.01, 0.01]     # Galileo spun at 3rpm around its major axis; we spin around the intermediate for instability
+          value: [0.31416, 3.0e-5, 3.0e-5]  # Galileo spun at 3rpm around its major axis; we spin around the intermediate for instability
 
         # Planet
         - name: "planet_ang_vel_rad_s"
@@ -99,19 +105,19 @@ launch:
         - name: "rwheel_rot_inertia_kgm2"
           value: "$(var rwheel_rot_inertia_kgm2)"
         - name: "rwheel_max_voltage_v"
-          value: 24.0
+          value: 50.0
         - name: "rwheel_max_current_a"
-          value: 5.0
+          value: 2.0
         - name: "rwheel_resistance_ohm"
-          value: 0.5
+          value: "$(var rwheel_resistance_ohm)"
         - name: "rwheel_motor_constant"
-          value: 0.1
+          value: "$(var rwheel_motor_constant)"
 
         # Magnetorquers
         - name: "mtorq_max_voltage_v"
-          value: 24.0
+          value: 28.0
         - name: "mtorq_resistance_ohm"
-          value: 100.0
+          value: 14.0
         - name: "mtorq_inductance_h"
           value: 1.0
         - name: "mtorq_dipole_per_amp_am2"
@@ -138,6 +144,9 @@ launch:
         - from: "control_goal"
           to: "/adcs/goal"
       param:
+        - name: "use_sim_time"
+          value: true
+
         # Loop Rate
         - name: "control_rate_hz"
           value: 10.0
@@ -149,6 +158,10 @@ launch:
         # Reaction Wheels
         - name: "rwheel_rot_inertia_kgm2"
           value: "$(var rwheel_rot_inertia_kgm2)"
+        - name: "rwheel_motor_constant"
+          value: "$(var rwheel_motor_constant)"
+        - name: "rwheel_resistance_ohm"
+          value: "$(var rwheel_resistance_ohm)"
         - name: "rwheel_kp"
           value: 1.0
         - name: "rwheel_kd"

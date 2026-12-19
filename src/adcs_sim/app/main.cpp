@@ -27,8 +27,11 @@ import adcs.Spacecraft;
 #include <rclcpp/parameter.hpp>
 #include <rclcpp/parameter_event_handler.hpp>
 #include <rclcpp/parameter_value.hpp>
+#include <rclcpp/qos.hpp>
+#include <rclcpp/time.hpp>
 #include <rclcpp/timer.hpp>
 #include <rclcpp/utilities.hpp>
+#include <rosgraph_msgs/msg/clock.hpp>
 #include <sensor_msgs/msg/magnetic_field.hpp>
 #include <string>
 #include <string_view>
@@ -56,12 +59,13 @@ using rclcpp::node_interfaces::OnSetParametersCallbackHandle;
 
 using ParamCallback = std::function<void(const Parameter&)>;
 
-constexpr int   kQosDepth          = 10;
-constexpr float kMu0Over4Pi        = 1e-7f; // mu0 / 4pi
-constexpr float kDipoleFieldFactor = 3.0f;
-constexpr float kDegToRad          = std::numbers::pi_v<float> / 180.0f;
-constexpr float kPlanetTiltXDeg    = -45.0f;
-constexpr float kPlanetTiltZDeg    = 15.0f;
+constexpr int    kQosDepth          = 10;
+constexpr double kNsPerS            = 1e9;
+constexpr float  kMu0Over4Pi        = 1e-7f; // mu0 / 4pi
+constexpr float  kDipoleFieldFactor = 3.0f;
+constexpr float  kDegToRad          = std::numbers::pi_v<float> / 180.0f;
+constexpr float  kPlanetTiltXDeg    = -45.0f;
+constexpr float  kPlanetTiltZDeg    = 15.0f;
 
 SetParametersResult validateParams (const std::vector<Parameter>& params) {
     SetParametersResult result;
@@ -135,6 +139,9 @@ class SimNode : public Node {
     double mRWheelAngVelNoiseFactor    = 0.0;
     double mRWheelAngVelNoiseFlatRadS  = 0.0;
 
+    double                                          mSimTimeS = 0.0;
+    Publisher<rosgraph_msgs::msg::Clock>::SharedPtr mClockPub;
+
     float                mDeltaTime = 0.0f;
     float                mTimeScale = 1.0f;
     TimerBase::SharedPtr mTimer;
@@ -177,7 +184,11 @@ class SimNode : public Node {
 
     void publishState () {
 
-        const auto now = this->now();
+        const rclcpp::Time now(mSimTimeS * kNsPerS, RCL_ROS_TIME);
+
+        rosgraph_msgs::msg::Clock clockMsg;
+        clockMsg.clock = now;
+        mClockPub->publish(clockMsg);
 
         const std::array rwheels { &mSpacecraft.rWheelX(), &mSpacecraft.rWheelY(), &mSpacecraft.rWheelZ() };
 
@@ -261,6 +272,7 @@ class SimNode : public Node {
         mSpacecraft.setEarthFieldCraft(mSpacecraft.rotation().conjugate().matrix() * earthField);
         mSpacecraft.step(deltaTime);
         mPlanet.step(deltaTime);
+        mSimTimeS += deltaTime;
 
         publishState();
     }
@@ -280,7 +292,8 @@ public:
     , mSpacecraftTruthPub(create_publisher<adcs_msgs::msg::Rigidbody>("spacecraft_truth", kQosDepth))
     , mEarthFieldPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field", kQosDepth))
     , mEarthFieldTruthPub(create_publisher<sensor_msgs::msg::MagneticField>("earth_field_truth", kQosDepth))
-    , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("planet", kQosDepth)) {
+    , mPlanetTFPub(create_publisher<adcs_msgs::msg::Rigidbody>("planet", kQosDepth))
+    , mClockPub(create_publisher<rosgraph_msgs::msg::Clock>("clock", rclcpp::ClockQoS())) {
         size_t axisNum = 0;
         for (const auto& axis : { "x", "y", "z" }) {
             mRWheelTruthPubs.at(axisNum) =

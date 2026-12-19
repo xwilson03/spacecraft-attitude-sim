@@ -17,7 +17,7 @@ export namespace adcs {
 
 class Spacecraft : public Rigidbody {
 
-    Vector3f      mEarthFieldCraft;
+    Vector3f      mEarthFieldCraft = Vector3f::Zero();
     ReactionWheel mRWheelX;
     ReactionWheel mRWheelY;
     ReactionWheel mRWheelZ;
