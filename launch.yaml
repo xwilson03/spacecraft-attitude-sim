@@ -61,7 +61,7 @@ launch:
         - name: "sim_rate_hz"
           value: 1000.0
         - name: "sim_time_scale"
-          value: 100.0
+          value: 10.0
 
         # Sensor Noise; error factors are multipliers, flat noise is additive
         - name: "craft_attitude_noise_flat_rad"
