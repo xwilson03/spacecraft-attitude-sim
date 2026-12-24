@@ -5,6 +5,7 @@
 #include <QOpenGLBuffer>
 #include <QOpenGLContext>
 #include <QOpenGLVertexArrayObject>
+#include <algorithm>
 #include <assimp/Importer.hpp>
 #include <assimp/color4.h>
 #include <assimp/material.h>
@@ -43,6 +44,7 @@ constexpr size_t   kVerticesPerQuad  = 6;
 constexpr unsigned kSphereResolution = 128;
 constexpr size_t   kStarCount        = 3000;
 constexpr unsigned kStarSeed         = 0;
+const Vector3f     kSunDir           = Vector3f(0.560f, 0.347f, -0.752f).normalized();
 
 } // namespace
 
@@ -129,12 +131,12 @@ std::vector<Star> GLSimWidget::createStars (const size_t count) const {
     stars.reserve(count);
     for (size_t i = 0; i < count; i++) {
 
-        const float phi   = 2 * pi * distribution(generator);
-        const float theta = 2 * pi * distribution(generator);
+        const float phi = 2 * pi * distribution(generator);
+        const float y   = 2 * distribution(generator) - 1;
+        const float r   = std::sqrt(1 - y * y);
 
-        const float x = std::sin(theta) * std::cos(phi);
-        const float y = std::cos(theta);
-        const float z = std::sin(theta) * std::sin(phi);
+        const float x = r * std::cos(phi);
+        const float z = r * std::sin(phi);
 
         const float size = std::pow(distribution(generator), 4.0f) * 12.5f;
         const float tint = std::pow(distribution(generator), 4.0f);
@@ -328,17 +330,29 @@ void GLSimWidget::paintGL () {
     atmoScaleMatrix.block<3, 3>(0, 0) *= kAtmoScale; // dont scale w component! otherwise it re-normalizes
     const Matrix4f atmoModelMatrix = planetModelMatrix * atmoScaleMatrix;
 
-    // NOLINTNEXTLINE(misc-include-cleaner)
-    Eigen::Map<Eigen::Matrix4f>(mCraftMVPMatrix.data()) = mProjectionMatrix * viewMatrix * craftModelMatrix;
-    // NOLINTNEXTLINE(misc-include-cleaner)
+    QMatrix4x4 planetModelQ;
+    QMatrix4x4 craftModelQ;
+
+    // NOLINTBEGIN(misc-include-cleaner)
+    Eigen::Map<Eigen::Matrix4f>(mCraftMVPMatrix.data())  = mProjectionMatrix * viewMatrix * craftModelMatrix;
     Eigen::Map<Eigen::Matrix4f>(mPlanetMVPMatrix.data()) = mProjectionMatrix * viewMatrix * planetModelMatrix;
-    // NOLINTNEXTLINE(misc-include-cleaner)
-    Eigen::Map<Eigen::Matrix4f>(mStarsMVPMatrix.data()) = mProjectionMatrix * viewMatrix * starsModelMatrix;
-    // NOLINTNEXTLINE(misc-include-cleaner)
-    Eigen::Map<Eigen::Matrix4f>(mAtmoMVPMatrix.data()) = mProjectionMatrix * viewMatrix * atmoModelMatrix;
+    Eigen::Map<Eigen::Matrix4f>(mStarsMVPMatrix.data())  = mProjectionMatrix * viewMatrix * starsModelMatrix;
+    Eigen::Map<Eigen::Matrix4f>(mAtmoMVPMatrix.data())   = mProjectionMatrix * viewMatrix * atmoModelMatrix;
+    Eigen::Map<Eigen::Matrix4f>(craftModelQ.data())      = craftModelMatrix;
+    Eigen::Map<Eigen::Matrix4f>(planetModelQ.data())     = planetModelMatrix;
+    // NOLINTEND(misc-include-cleaner)
 
     const Vector3f  cameraPosAtmo = Affine3f(atmoModelMatrix).inverse() * cameraPose.position;
     const QVector3D cameraPosAtmoQ(cameraPosAtmo.x(), cameraPosAtmo.y(), cameraPosAtmo.z());
+
+    const QVector3D sunDirQ(kSunDir.x(), kSunDir.y(), kSunDir.z());
+
+    // Dim craft as it passes into planet's' shadow
+    const Vector3f craftFromPlanet = -planetPose.position;
+    const float    craftAlongSun   = craftFromPlanet.dot(kSunDir);
+    const float    craftOffAxis    = (craftFromPlanet - craftAlongSun * kSunDir).norm();
+    const float    craftShadowEdge = (craftOffAxis / planetPose.scale.x() - 1.0f) / (kAtmoScale - 1.0f);
+    const float    craftSunlit     = (craftAlongSun < 0.0f) ? std::clamp(craftShadowEdge, 0.0f, 1.0f) : 1.0f;
 
     // Draw Stars
     {
@@ -360,6 +374,8 @@ void GLSimWidget::paintGL () {
         // Set shader program and update MVP matrix
         mPlanetProgram.bind();
         mPlanetProgram.setUniformValue("aMVP", mPlanetMVPMatrix);
+        mPlanetProgram.setUniformValue("aModel", planetModelQ);
+        mPlanetProgram.setUniformValue("aSunDir", sunDirQ);
 
         // Bind texture
         mPlanetTex.bind();
@@ -380,6 +396,8 @@ void GLSimWidget::paintGL () {
         mAtmoProgram.bind();
         mAtmoProgram.setUniformValue("aMVP", mAtmoMVPMatrix);
         mAtmoProgram.setUniformValue("aCameraPosAtmo", cameraPosAtmoQ);
+        mAtmoProgram.setUniformValue("aModel", planetModelQ);
+        mAtmoProgram.setUniformValue("aSunDir", sunDirQ);
 
         // Bind and render mesh
         glEnable(GL_BLEND);
@@ -397,6 +415,10 @@ void GLSimWidget::paintGL () {
         // Set shader program and update MVP matrix
         mCraftProgram.bind();
         mCraftProgram.setUniformValue("aMVP", mCraftMVPMatrix);
+
+        mCraftProgram.setUniformValue("aModel", craftModelQ);
+        mCraftProgram.setUniformValue("aSunDir", sunDirQ);
+        mCraftProgram.setUniformValue("aSunlit", craftSunlit);
 
         // Bind and render mesh without culling
         QOpenGLVertexArrayObject::Binder vaoBinder(&mCraftVAO);
