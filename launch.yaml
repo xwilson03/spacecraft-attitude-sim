@@ -18,6 +18,10 @@ launch:
       name: "rwheel_motor_constant"
       default: "0.1"
 
+  - arg:
+      name: "use_control"
+      default: "true"
+
   # Nodes
 
   - node:
@@ -125,49 +129,50 @@ launch:
         - name: "mtorq_dipole_per_amp_am2"
           value: 100.0
 
-  # - node:
-  #     pkg: "adcs_control"
-  #     exec: "adcs_control"
-  #     name: "control_node"
-  #     output: "screen"
-  #     remap:
-  #       - from: "spacecraft"
-  #         to: "/adcs/spacecraft"
-  #       - from: "earth_field"
-  #         to: "/adcs/earth_field"
-  #       - from: "rwheel/x"
-  #         to: "/adcs/rwheel/x"
-  #       - from: "rwheel/y"
-  #         to: "/adcs/rwheel/y"
-  #       - from: "rwheel/z"
-  #         to: "/adcs/rwheel/z"
-  #       - from: "attitude_cmd"
-  #         to: "/adcs/cmd/attitude"
-  #       - from: "control_goal"
-  #         to: "/adcs/goal"
-  #     param:
-  #       - name: "use_sim_time"
-  #         value: true
+  - node:
+      pkg: "adcs_control"
+      exec: "adcs_control"
+      name: "control_node"
+      if: "$(var use_control)"
+      output: "screen"
+      remap:
+        - from: "spacecraft"
+          to: "/adcs/spacecraft"
+        - from: "earth_field"
+          to: "/adcs/earth_field"
+        - from: "rwheel/x"
+          to: "/adcs/rwheel/x"
+        - from: "rwheel/y"
+          to: "/adcs/rwheel/y"
+        - from: "rwheel/z"
+          to: "/adcs/rwheel/z"
+        - from: "attitude_cmd"
+          to: "/adcs/cmd/attitude"
+        - from: "control_goal"
+          to: "/adcs/goal"
+      param:
+        - name: "use_sim_time"
+          value: true
 
-  #       # Loop Rate
-  #       - name: "control_rate_hz"
-  #         value: 10.0
+        # Loop Rate
+        - name: "control_rate_hz"
+          value: 10.0
 
-  #       # Spacecraft
-  #       - name: "spacecraft_rot_inertia_kgm2"
-  #         value: "$(var spacecraft_rot_inertia_kgm2)"
+        # Spacecraft
+        - name: "spacecraft_rot_inertia_kgm2"
+          value: "$(var spacecraft_rot_inertia_kgm2)"
 
-  #       # Reaction Wheels
-  #       - name: "rwheel_rot_inertia_kgm2"
-  #         value: "$(var rwheel_rot_inertia_kgm2)"
-  #       - name: "rwheel_motor_constant"
-  #         value: "$(var rwheel_motor_constant)"
-  #       - name: "rwheel_resistance_ohm"
-  #         value: "$(var rwheel_resistance_ohm)"
-  #       - name: "rwheel_kp"
-  #         value: 1.0
-  #       - name: "rwheel_kd"
-  #         value: 0.0
+        # Reaction Wheels
+        - name: "rwheel_rot_inertia_kgm2"
+          value: "$(var rwheel_rot_inertia_kgm2)"
+        - name: "rwheel_motor_constant"
+          value: "$(var rwheel_motor_constant)"
+        - name: "rwheel_resistance_ohm"
+          value: "$(var rwheel_resistance_ohm)"
+        - name: "rwheel_kp"
+          value: 1.0
+        - name: "rwheel_kd"
+          value: 0.0
 
   - node:
       pkg: "adcs_viz"
