@@ -73,11 +73,9 @@ SetParametersResult validateParams (const std::vector<Parameter>& params) {
 
     // Parameters that must be 3-float arrays
     static constexpr std::array vec3Params = {
-        std::string_view("spacecraft_rot_inertia_kgm2"),
-        std::string_view("spacecraft_ang_vel_rad_s"),
-        std::string_view("planet_ang_vel_rad_s"),
-        std::string_view("planet_dipole_am2"),
-        std::string_view("orbit_normal"),
+        std::string_view("spacecraft_rot_inertia_kgm2"), std::string_view("spacecraft_attitude_deg"),
+        std::string_view("spacecraft_ang_vel_rad_s"),    std::string_view("planet_ang_vel_rad_s"),
+        std::string_view("planet_dipole_am2"),           std::string_view("orbit_normal"),
     };
 
     // Validate each parameter
@@ -323,6 +321,7 @@ public:
         this->declare_parameter("rwheel_ang_vel_noise_flat_rad_s", rclcpp::PARAMETER_DOUBLE);
 
         this->declare_parameter("spacecraft_rot_inertia_kgm2", rclcpp::PARAMETER_DOUBLE_ARRAY);
+        this->declare_parameter("spacecraft_attitude_deg", rclcpp::PARAMETER_DOUBLE_ARRAY);
         this->declare_parameter("spacecraft_ang_vel_rad_s", rclcpp::PARAMETER_DOUBLE_ARRAY);
 
         this->declare_parameter("planet_ang_vel_rad_s", rclcpp::PARAMETER_DOUBLE_ARRAY);
@@ -392,6 +391,16 @@ public:
                 static_cast<float>(craftRotInertiaKgM2[2]),
             };
             mSpacecraft.setRotationalInertia(craftRotInertia);
+        };
+
+        const auto onSpacecraftAttitudeDeg = [this] (const Parameter& param) {
+            const auto&    craftAttitudeDeg = param.as_double_array();
+            const Vector3f craftAttitude {
+                static_cast<float>(craftAttitudeDeg[0]),
+                static_cast<float>(craftAttitudeDeg[1]),
+                static_cast<float>(craftAttitudeDeg[2]),
+            };
+            mSpacecraft.setRotation(craftAttitude * kDegToRad);
         };
 
         const auto onSpacecraftAngVelRadS = [this] (const Parameter& param) {
@@ -494,6 +503,7 @@ public:
             { "rwheel_ang_vel_noise_factor", onRWheelAngVelNoiseFactor },
             { "rwheel_ang_vel_noise_flat_rad_s", onRWheelAngVelNoiseFlatRadS },
             { "spacecraft_rot_inertia_kgm2", onSpacecraftRotInertiaKgM2 },
+            { "spacecraft_attitude_deg", onSpacecraftAttitudeDeg },
             { "spacecraft_ang_vel_rad_s", onSpacecraftAngVelRadS },
             { "planet_ang_vel_rad_s", onPlanetAngVelRadS },
             { "planet_dipole_am2", onPlanetDipoleAm2 },

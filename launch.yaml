@@ -18,6 +18,10 @@ launch:
       name: "rwheel_motor_constant"
       default: "0.1"
 
+  - arg:
+      name: "use_control"
+      default: "true"
+
   # Nodes
 
   - node:
@@ -82,6 +86,8 @@ launch:
         # Spacecraft
         - name: "spacecraft_rot_inertia_kgm2"
           value: "$(var spacecraft_rot_inertia_kgm2)"
+        - name: "spacecraft_attitude_deg"
+          value: [0.0, 90.0, 0.0]           # Point head at the planet
         - name: "spacecraft_ang_vel_rad_s"
           value: [0.31416, 3.0e-5, 3.0e-5]  # Galileo spun at 3rpm around its major axis; we spin around the intermediate for instability
 
@@ -127,6 +133,7 @@ launch:
       pkg: "adcs_control"
       exec: "adcs_control"
       name: "control_node"
+      if: "$(var use_control)"
       output: "screen"
       remap:
         - from: "spacecraft"
@@ -184,7 +191,7 @@ launch:
 
         # Camera
         - name: "camera_offset_m"
-          value: [5.0, 5.0, 5.0]
+          value: [1.5, 1.5, 1.5]
 
   - include:
       file: "$(find-pkg-share foxglove_bridge)/launch/foxglove_bridge_launch.xml"
