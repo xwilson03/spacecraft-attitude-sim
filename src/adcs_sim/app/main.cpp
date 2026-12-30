@@ -73,12 +73,9 @@ SetParametersResult validateParams (const std::vector<Parameter>& params) {
 
     // Parameters that must be 3-float arrays
     static constexpr std::array vec3Params = {
-        std::string_view("spacecraft_rot_inertia_kgm2"),
-        std::string_view("spacecraft_attitude_deg"),
-        std::string_view("spacecraft_ang_vel_rad_s"),
-        std::string_view("planet_ang_vel_rad_s"),
-        std::string_view("planet_dipole_am2"),
-        std::string_view("orbit_normal"),
+        std::string_view("spacecraft_rot_inertia_kgm2"), std::string_view("spacecraft_attitude_deg"),
+        std::string_view("spacecraft_ang_vel_rad_s"),    std::string_view("planet_ang_vel_rad_s"),
+        std::string_view("planet_dipole_am2"),           std::string_view("orbit_normal"),
     };
 
     // Validate each parameter
